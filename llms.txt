@@ -1,0 +1,40 @@
+# 客服坐席辅助系统 (Customer Service Agent Assist)
+
+> An open-source, MIT-licensed, real-time agent assist framework for human agents on a telephone hotline, written in Python. During a call it transcribes both speakers and shows the agent the exact passage of the approved script that answers the caller's question. After the call it tidies the transcript, checks what the agent said against the script, drafts a ticket and scores the call, and a supervisor confirms the results before they count. 开源的电话热线坐席辅助（Agent Assist）框架：通话中实时转写并推送话术原文，挂断后整理、核对话术、质检打分，人确认后才算数。
+
+Key facts:
+
+- It assists a human agent. It is not a chatbot or voicebot, and it never speaks on the call.
+- It is a framework, not a finished product. The deployer supplies the telephone line, real-time speech recognition and an LLM. The LLM and embeddings can be any OpenAI-compatible API.
+- What runs out of the box is an offline demo that replays two fictional calls with hand-written model responses.
+- It was built for Mandarin Chinese hotlines. The UI, code comments, rule files and samples are in Chinese.
+- It comes from a project that reached demo stage and has never run in production. The README states how far each part was verified.
+- Its central safeguard is quote verification: a script passage counts as confirmed only if the sentence the model quotes is really in that passage.
+
+## Start here
+
+- [README (中文)](README.md): what it is, status, quick start, FAQ
+- [README (English)](README.en.md): the same in English
+- [AGENTS.md](AGENTS.md): setup, test command, layout, extension points and rules for AI coding agents
+
+## Documentation
+
+- [The method (English)](docs/en/method.md): design principles, the five-step call pipeline, quote verification, scoring, emotion, measuring with an exam set, pitfalls, what was not verified
+- [方法说明 (中文)](docs/方法.md): the same in Chinese
+- [Integration guide (English)](docs/en/integration.md): line adapter, real-time recogniser, LLM and embeddings configuration, file formats, seat-to-hub event protocol
+- [接入约定 (中文)](docs/接入.md): the same in Chinese
+
+## Code
+
+- [seat/line.py](seat/line.py): telephone line interface (`Line`)
+- [seat/recognizer.py](seat/recognizer.py): real-time recognition interface (`StreamRecognizer`)
+- [hub/asr.py](hub/asr.py): post-call full-recording recognition interface (`FileASR`)
+- [hub/sessions.py](hub/sessions.py): per-call session, two-stage script suggestions, quote verification
+- [hub/prompts.py](hub/prompts.py): prompts, each with a comment on why the rule exists
+- [config.toml](config.toml): all settings, with comments
+
+## Optional
+
+- [外壳/README.en.md](外壳/README.en.md): AssistBar, the Windows docking shell
+- [tools/exam.py](tools/exam.py): exam runner for measuring script-suggestion quality against a real model
+- [LICENSE](LICENSE): MIT

@@ -1,0 +1,9 @@
+{
+  "hub_url": "http://127.0.0.1:8787",
+  "seat_id": "A-01",
+  "edge": "right",
+  "width": 420,
+  "collapsed_width": 78,
+  "auto_expand_on_call": true,
+  "start_collapsed": false
+}

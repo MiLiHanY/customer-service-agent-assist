@@ -1,0 +1,2 @@
+# Windows 批处理文件必须保持 CRLF 行尾，git 不要转换
+*.bat -text

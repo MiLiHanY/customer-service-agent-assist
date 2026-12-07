@@ -1,0 +1,641 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>坐席辅助 · 管理</title>
+<link rel="stylesheet" href="/static/common.css">
+<style>
+  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding: 12px 24px; background: var(--navy); color: #fff; }
+  header .tag { font-size: 12px; padding: 2px 8px; border: 1px solid #9FB3CC; border-radius: 4px; color: #E6EDF6; }
+  nav { display: flex; flex-wrap: wrap; gap: 4px; }
+  nav a { color: #E6EDF6; padding: 6px 12px; border-radius: 6px; } nav a:hover { background: #24345A; text-decoration: none; color: #fff; }
+  nav a.on { background: #2B3F6C; color: #fff; font-weight: 600; }
+  main { max-width: 1320px; margin: 0 auto; padding: 20px 24px 40px; display: flex; flex-direction: column; gap: 16px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; }
+  .tile b { display: block; font-size: 30px; line-height: 1.2; color: var(--ink-strong); }
+  .tile.alert { border-color: var(--red-line); } .tile.alert b { color: #9E2B0E; }
+  h2 { font-size: 16px; color: var(--ink-strong); }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-weight: 400; font-size: 12px; color: var(--muted); padding: 6px 10px; border-bottom: 1px solid var(--line-soft); }
+  td { padding: 9px 10px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  tr.clickable { cursor: pointer; } tr.clickable:hover td { background: var(--soft); }
+  .two { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 980px) { .two { grid-template-columns: 1fr; } }
+  .lines { display: grid; grid-template-columns: 52px 52px minmax(0, 1fr); gap: 2px 10px; align-items: baseline; }
+  .lines > .t { color: var(--muted); font-variant-numeric: tabular-nums; cursor: pointer; } .lines > .t:hover { color: var(--blue-ink); }
+  .lines .final { display: block; margin-top: 1px; font-size: 13px; color: var(--blue-ink); }
+  .lines .final.differ { background: var(--orange-bg); color: var(--orange-strong); border-radius: 4px; padding: 0 4px; }
+  .timeline { display: grid; grid-template-columns: 52px 108px minmax(0, 1fr); gap: 4px 10px; font-size: 13px; align-items: baseline; }
+  .review { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .review.done { opacity: .65; }
+  .kv { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 3px 10px; font-size: 13px; }
+  .pre { white-space: pre-wrap; }
+  #login { max-width: 360px; margin: 12vh auto 0; }
+  nav a .n { display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 5px; border-radius: 9px; background: #C8361A; color: #fff; font-size: 11px; text-align: center; }
+  .tile small { display: block; font-size: 12px; color: var(--muted); }
+  /* 工单 */
+  textarea { font: inherit; color: inherit; width: 100%; min-height: 64px; padding: 8px 10px; background: #fff; border: 1px solid #B8C0CB; border-radius: 6px; resize: vertical; }
+  textarea:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .form { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 10px 12px; align-items: start; }
+  .form > label { color: var(--muted); font-size: 13px; padding-top: 9px; }
+  .form input[type=text] { width: 100%; }
+  .field-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) 30px; gap: 6px; align-items: start; }
+  .field-row textarea { min-height: 38px; }
+  .filters { display: flex; flex-wrap: wrap; gap: 6px; }
+  .filters button { border: 1px solid #B8C0CB; background: #fff; border-radius: 16px; padding: 4px 12px; cursor: pointer; font-size: 13px; }
+  .filters button.on { background: var(--blue-bg); border-color: var(--blue-line); color: var(--blue-ink); font-weight: 600; }
+  .steps { font-size: 13px; display: grid; grid-template-columns: 96px 56px minmax(0, 1fr); gap: 4px 10px; }
+  /* 话术更新 */
+  .change { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .change .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .change .pre { white-space: pre-wrap; font-size: 13px; }
+  .ins { background: #BFE8C8; border-radius: 2px; font-weight: 600; } .del { background: #F7C9C1; text-decoration: line-through; border-radius: 2px; font-weight: 600; }
+  /* 日报周报 */
+  input[type=date] { min-height: 38px; padding: 0 10px; background: #fff; border: 1px solid #B8C0CB; border-radius: 6px; font: inherit; color: inherit; }
+  table.num td:not(:first-child), table.num th:not(:first-child) { text-align: right; }
+  table.num tr.sum td { font-weight: 600; border-top: 2px solid var(--line); }
+  @media print { header, .noprint { display: none !important; } body { background: #fff; } main { padding: 0; } .card { border: 0; box-shadow: none; break-inside: avoid; } }
+  /* 情绪的颜色和侧边栏的色带是同一套：灰 没有信号 / 蓝 平稳 / 黄 有些着急或留意语气 / 橙 表达不满 / 红 情绪强烈。颜色旁边都带字 */
+  .mood { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .mood i { flex: 0 0 10px; width: 10px; height: 10px; border-radius: 50%; background: #CBD2DC; }
+  .m-blue { background: var(--bar-calm) !important; } .m-yellow { background: #E3B23C !important; } .m-orange { background: var(--bar-up) !important; } .m-red { background: var(--bar-high) !important; } .m-grey { background: #CBD2DC !important; }
+  .moodbar { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: #E3E7ED; }
+  .moodbar > span { display: block; height: 100%; cursor: pointer; }
+  .score-total { font-size: 34px; font-weight: 700; line-height: 1.1; color: var(--ink-strong); }
+  .score td { padding: 7px 8px; } .score td.v { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-strong); }
+  .score tr.na td { color: var(--faint); }
+  .score .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .review.alert { border-color: var(--red-line); background: #FFFBFA; }
+  .live { display: flex; flex-wrap: wrap; gap: 10px; }
+  .live > div { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; min-width: 220px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="row"><span style="font-size:16px;font-weight:600">坐席辅助 · 管理</span><span class="tag">试运行</span></div>
+  <nav id="nav" class="hidden">
+    <a href="#/" data-r="">通话</a><a href="#/reviews" data-r="reviews">复核与预警<span id="nav-alerts" class="n hidden"></span></a><a href="#/tickets" data-r="tickets">工单<span id="nav-tickets" class="n hidden"></span></a><a href="#/report" data-r="report">日报周报</a><a href="#/script" data-r="script">话术</a><a href="#/status" data-r="status">运行状态</a>
+    <a href="/seat" target="_blank">侧边栏</a><a href="#" id="logout">退出</a>
+  </nav>
+</header>
+<main id="main"></main>
+
+<script>
+'use strict';
+const main = document.getElementById('main');
+const h = (tag, attrs, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e[k] = v; else if (v !== false && v != null) e.setAttribute(k, v); }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) e.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return e;
+};
+// replaceChildren 会把 null 显示成“null”这几个字（没有通话、没有预警时就会露出来），这里统一把空的去掉
+const replaceKids = Element.prototype.replaceChildren;
+Element.prototype.replaceChildren = function (...kids) { return replaceKids.apply(this, kids.filter((k) => k != null && k !== false)); };
+const mmss = (t) => t == null ? '' : `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+const when = (iso) => iso ? iso.replace('T', ' ').slice(5, 16) : '';
+const SOURCE = { recorded: '录制回放', mock: '程序模拟' };
+const roleClass = (r) => r === '坐席' ? 'role-agent' : r === '来电人' ? 'role-caller' : 'role-unknown';
+
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  if (r.status === 401) { showLogin(); throw new Error('未登录'); }
+  return r.json();
+}
+
+// ---- 登录 ----
+function showLogin(message) {
+  document.getElementById('nav').classList.add('hidden');
+  const pw = h('input', { type: 'password', placeholder: '管理密码', style: 'width:100%', autofocus: '' });
+  const err = h('div', { class: 'note red' + (message ? '' : ' hidden') }, message || '');
+  const go = async () => {
+    const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw.value }) });
+    if (r.ok) route(); else { err.textContent = '密码不对'; err.classList.remove('hidden'); }
+  };
+  pw.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  main.replaceChildren(h('div', { id: 'login', class: 'card pad stack' }, h('h2', {}, '登录'), pw, err,
+    h('button', { class: 'btn primary', type: 'button', onclick: go }, '进入'), h('div', { class: 'small faint' }, '密码在程序文件夹的 keys.toml 里，admin_password 一栏。')));
+}
+document.getElementById('logout').onclick = async (e) => { e.preventDefault(); await fetch('/api/logout', { method: 'POST' }); showLogin(); };
+
+// ---- 评分和情绪的小部件 ----
+const num = (x) => x == null ? '—' : (Number.isInteger(x) ? String(x) : (+x).toFixed(1));
+const MOOD_COLOR = { 0: 'blue', 1: 'yellow', 2: 'orange', 3: 'red' };
+// 情绪：颜色点 + 字。e 可以是通话中的状态 {level,label,color}，也可以是通话记录里的 {peak,label}
+function moodChip(e, usePeak) {
+  if (!e) return h('span', { class: 'faint' }, '—');
+  const level = usePeak ? e.peak : e.level;
+  if (level == null) return h('span', { class: 'mood faint' }, h('i', {}), '没有信号');
+  const label = usePeak ? ['平稳', '着急', '不满', '激动'][level] : e.label;
+  return h('span', { class: 'mood' }, h('i', { class: 'm-' + MOOD_COLOR[level] }), usePeak && level ? '到过“' + label + '”' : label);
+}
+// 通话列表里的一小格评分
+function scoreCell(k) {
+  if (!k || k.state === 'none') return h('span', { class: 'faint' }, '—');
+  const tag = !k.counted ? h('span', { class: 'faint small' }, k.drill ? ' 演练' : ' 回放') : null;
+  if (k.state === 'settled') return h('span', {}, h('b', { style: 'color:var(--ink-strong)' }, num(k.percent)), tag);
+  return h('span', {}, k.pending ? h('span', { class: 'chip orange' }, `待核 ${k.pending} 项`) : h('span', { class: 'chip grey' }, `资料不足 ${k.missing} 项`), tag);
+}
+
+// ---- 首页：概览、正在通话、预警、坐席今天、最近的通话 ----
+let liveTimer = null;
+async function pageCalls() {
+  const [{ calls }, status, ov] = await Promise.all([api('/api/calls'), api('/api/status'), api('/api/overview')]);
+  const tile = (label, value, sub, alert) => h('div', { class: 'card pad tile' + (alert ? ' alert' : '') }, h('span', { class: 'muted small' }, label), h('b', {}, value), sub ? h('small', {}, sub) : null);
+  const top = h('div', { class: 'stack', style: 'gap:16px' });
+  const drawTop = (ov, status) => {
+    const live = ov.live || [];
+    top.replaceChildren(
+      h('div', { class: 'tiles' }, tile('在线坐席', status.seats.length, live.length ? `${live.length} 个在通话` : '都空闲'),
+        tile('没处置的预警', ov.alerts.length, ov.alerts.some((a) => a.priority >= 2) ? '有现场安全类，优先处置' : '受伤、报警、投诉、找领导这类', ov.alerts.length > 0),
+        tile('评分待复核', ov.open_score, '主管确认后才扣分'),
+        tile('今天的平均分', ov.average == null ? '—' : num(ov.average), `已结 ${ov.settled} 通 / 计分 ${ov.business} 通` + (ov.missing ? ` · ${ov.missing} 通资料不足` : ''))),
+      live.length ? h('div', { class: 'card pad stack' }, h('div', { class: 'row between' }, h('h2', {}, '正在通话'), h('span', { class: 'muted small' }, '每 5 秒刷新。颜色和坐席侧边栏上的色带一致')),
+        h('div', { class: 'live' }, live.map((x) => h('div', { class: 'stack', style: 'gap:4px' }, h('div', { class: 'row between' }, h('span', { class: 'strong' }, x.seat_id), h('span', { class: 'muted small' }, mmss(x.t))),
+          h('div', {}, moodChip(x.emotion)), h('a', { class: 'small', href: '#/call/' + x.call_id }, x.source === 'live' ? '真电话 · 看详情' : '回放 · 看详情'))))) : null,
+      ov.alerts.length ? h('div', { class: 'card pad stack', style: 'border-color:var(--red-line)' }, h('div', { class: 'row between' }, h('h2', {}, `主管预警（${ov.alerts.length} 条没处置）`),
+        h('span', { class: 'muted small' }, '程序只按字面找到了这些话，是不是真要处置由你判断。和打分无关')),
+        ov.alerts.map((r) => reviewNode(r, true, pageCalls))) : null);
+    paintNav(ov.alerts.length); paintTickets(ov.tickets);
+  };
+  drawTop(ov, status);
+  clearInterval(liveTimer);
+  liveTimer = setInterval(async () => {       // 只刷新上面这一块，下面的表格不动，免得看到一半被换掉
+    if ((location.hash || '#/') !== '#/' || document.hidden) return;
+    try { const [o, st] = await Promise.all([api('/api/overview'), api('/api/status')]); drawTop(o, st); } catch (e) { /* 下一轮再试 */ }
+  }, 5000);
+  const seatRows = ov.seats.map((r) => h('tr', {}, h('td', { class: 'strong' }, r.seat_id), h('td', {}, r.business + (r.drill ? `（另有演练 ${r.drill}）` : '')), h('td', {}, r.settled),
+    h('td', {}, r.average == null ? h('span', { class: 'faint' }, '—') : h('b', { style: 'color:var(--ink-strong)' }, num(r.average))),
+    h('td', {}, r.pending ? h('span', { class: 'chip orange' }, r.pending + ' 通') : h('span', { class: 'faint' }, '0')), h('td', {}, r.missing || h('span', { class: 'faint' }, '0')),
+    h('td', {}, r.top.length ? r.top.map((t) => `${t.name}（${t.calls} 通，共扣 ${num(t.points)} 分）`).join('、') : h('span', { class: 'faint' }, '—')),
+    h('td', {}, r.with_emotion ? `${r.upset} / ${r.with_emotion} 通` : h('span', { class: 'faint' }, '—'))));
+  const rows = calls.map((c) => h('tr', { class: 'clickable', tabindex: 0, onclick: () => { location.hash = '#/call/' + c.id; } },
+    h('td', {}, when(c.started_at)), h('td', {}, c.seat_id), h('td', {}, c.source === 'replay' ? '回放 ' + c.name : c.source === 'file' ? c.name + ' · 实时识别' : ((c.name || '来电') + ' ' + (c.caller || ''))),
+    h('td', {}, c.status === 'live' ? h('span', { class: 'chip blue' }, '通话中') : mmss(c.duration)),
+    h('td', {}, (c.summary && c.summary['来电诉求']) || (c.card && c.card['诉求']) || h('span', { class: 'faint' }, '—')),
+    h('td', {}, scoreCell(c.score)), h('td', {}, moodChip(c.emotion, true)),
+    h('td', {}, c.open_reviews ? h('span', { class: 'chip orange' }, c.open_reviews + ' 条待复核') : h('span', { class: 'faint' }, '无'))));
+  main.replaceChildren(top,
+    h('div', { class: 'card pad stack' }, h('div', { class: 'row between wrap' }, h('h2', {}, `坐席今天（${ov.day}）`),
+      h('span', { class: 'muted small' }, `只算真电话，回放和标成演练的不算。还有待复核项目的通话不出总分，也不进平均分。规则：${ov.rules_version || '没有载入'}，分值和秒数是演示用的默认值`)),
+      ov.seats.length ? h('table', {}, h('thead', {}, h('tr', {}, ...['坐席', '计分通话', '已结', '平均分', '待复核', '资料不足', '被确认扣分最多的项目', '来电人表达过不满'].map((t) => h('th', {}, t)))), h('tbody', {}, seatRows))
+        : h('div', { class: 'faint' }, '今天还没有通话。')),
+    h('div', { class: 'card pad stack' }, h('div', { class: 'row between' }, h('h2', {}, '最近的通话'), h('span', { class: 'muted small' }, '点一行看录音、文字稿、评分明细、情绪变化和复核项')),
+      calls.length ? h('table', {}, h('thead', {}, h('tr', {}, ...['开始时间', '坐席', '来源', '时长', '来电诉求', '评分', '来电人情绪', '提请复核'].map((t) => h('th', {}, t)))), h('tbody', {}, rows))
+        : h('div', { class: 'faint' }, '还没有通话。到侧边栏页面回放一通录音试试。')));
+}
+// 导航上“工单”旁边的数：还没有人看过的草稿
+function paintTickets(counts) { const b = document.getElementById('nav-tickets'), n = (counts || {}).draft || 0; b.textContent = n; b.classList.toggle('hidden', !n); }
+function paintNav(n) { const b = document.getElementById('nav-alerts'); b.textContent = n; b.classList.toggle('hidden', !n); }
+
+// ---- 复核项 ----
+// 三种：主管预警（已处置 / 误报）、和打分有关的（属实就扣分 / 不属实 / 这通电话不适用）、其他（属实 / 不属实）
+const SECONDARY = new Set(['说明', '规则', '确认后', '词表写的排除情形', '前后的话', '相似度', '命中', '同一段的定稿', '来源', '触发的说法', '等之前的话']);
+function reviewNode(r, showCall, refresh, seek) {
+  const decide = (status) => async () => { await api('/api/reviews/' + r.id, { status }); refresh(); };
+  const alert = r.kind === 'alert', scored = !!r.item, pts = num(r.points);
+  // 判断要用的几样直接摆出来（时间、原话、间隔）；规则说明、前后文这些收在“更多依据”里，免得一页十几条看不过来
+  const detail = h('div', { class: 'kv muted', style: 'margin-top:6px' }), more = h('div', { class: 'kv muted', style: 'margin-top:6px' });
+  for (const [k, v] of Object.entries(r.detail || {})) {
+    if (v == null || v === '') continue;
+    const text = Array.isArray(v) ? v.map((x) => typeof x === 'object' ? Object.entries(x).map(([a, b]) => `${a}：${b}`).join('　') : x).join('\n') : String(v);
+    (r.item && r.kind !== 'alert' && SECONDARY.has(k) ? more : detail).append(h('span', {}, k), h('span', { class: 'pre', style: 'color:var(--ink)' }, text));
+  }
+  if (more.childElementCount) detail.append(h('span', {}), h('details', {}, h('summary', { class: 'small', style: 'cursor:pointer;color:var(--blue-ink)' }, '更多依据和判断办法'), more));
+  const state = { open: null,
+    confirmed: alert ? h('span', { class: 'chip grey' }, '已处置') : h('span', { class: 'chip red' }, scored ? `已确认，扣 ${pts} 分${r.decided_by === 'rule' ? '（程序按规则自动定的，可以撤回）' : ''}` : '已确认属实'),
+    dismissed: h('span', { class: 'chip grey' }, alert ? '误报' : '已判定不属实'), na: h('span', { class: 'chip grey' }, '这通电话不适用') }[r.status];
+  const buttons = r.status !== 'open' ? h('button', { class: 'btn small plain', type: 'button', onclick: decide('open') }, alert ? '撤回' : '撤回，重新复核')
+    : alert ? [h('button', { class: 'btn small primary', type: 'button', onclick: decide('confirmed') }, '已处置'), h('button', { class: 'btn small', type: 'button', onclick: decide('dismissed') }, '误报')]
+    : [h('button', { class: 'btn small primary', type: 'button', onclick: decide('confirmed') }, scored ? `属实，扣 ${pts} 分` : '属实'), h('button', { class: 'btn small', type: 'button', onclick: decide('dismissed') }, '不属实'),
+      scored ? h('button', { class: 'btn small', type: 'button', title: '比如对方先挂断，坐席来不及说结束语', onclick: decide('na') }, '不适用') : null];
+  return h('div', { class: 'review' + (r.status === 'open' ? '' : ' done') + (alert && r.status === 'open' ? ' alert' : '') },
+    h('div', { class: 'row wrap' }, alert ? h('span', { class: 'chip red' }, r.priority >= 2 ? '主管预警 · 优先' : '主管预警')
+      : h('span', { class: 'chip ' + (r.source === 'model' ? 'orange' : 'blue') }, r.source === 'model' ? '模型提出' : '程序规则'),
+      h('span', { class: 'strong' }, r.title), state),
+    showCall && h('div', { class: 'small', style: 'margin-top:2px' }, h('a', { href: '#/call/' + r.call_id }, `${when(r.started_at)} · ${r.seat_id || ''} · ${r.call_name || '来电'}`)),
+    detail,
+    h('div', { class: 'row wrap', style: 'margin-top:8px' }, buttons, seek && r.utt_id ? h('button', { class: 'btn small plain', type: 'button', onclick: () => seek(r.utt_id) }, '听这一句') : null));
+}
+async function pageReviews() {
+  const { reviews } = await api('/api/reviews');
+  const open = reviews.filter((r) => r.status === 'open'), done = reviews.filter((r) => r.status !== 'open');
+  const alerts = open.filter((r) => r.kind === 'alert'), scored = open.filter((r) => r.kind !== 'alert' && r.item), other = open.filter((r) => r.kind !== 'alert' && !r.item);
+  paintNav(alerts.length);
+  const block = (title, hint, list, empty) => h('div', { class: 'card pad stack' }, h('div', { class: 'row between wrap' }, h('h2', {}, `${title}（${list.length} 条）`), h('span', { class: 'muted small' }, hint)),
+    list.length ? list.map((r) => reviewNode(r, true, pageReviews)) : h('div', { class: 'faint' }, empty));
+  main.replaceChildren(
+    block('主管预警', '受伤、报警、投诉、找领导这类话。处置完点“已处置”，不是这么回事点“误报”。和打分无关', alerts, '没有待处置的预警。'),
+    block('评分待复核', '程序和模型只负责提出，点了“属实”才扣分。一通电话的待复核项目全部判完才出总分', scored, '没有等着确认的扣分。'),
+    block('其他复核项', '整理稿多出的句子、没有录到声音这类', other, '没有。'),
+    done.length ? h('details', { class: 'card pad' }, h('summary', { style: 'cursor:pointer' }, `已经处理过的 ${done.length} 条`), h('div', { class: 'stack', style: 'margin-top:10px' }, done.map((r) => reviewNode(r, true, pageReviews)))) : null);
+}
+
+// ---- 单通回放 ----
+const EVENT_NAME = { retrieval: '向量检索', line_answer: '坐席点了接听', line_hangup: '坐席点了挂断', call_start: '通话开始', call_end: '通话结束', candidates: '话术候选', confirm: '模型确认', card: '诉求卡更新', llm_request: '调用模型',
+  model_alert: '模型提醒', clarify: '提示先追问', confirm_rejected: '丢弃模型乱报的段落', role_fix: '改判说话人', passage_opened: '坐席点开', search: '坐席搜索', recording_uploaded: '录音上传', asr_final: '整段识别',
+  emotion: '来电人情绪', alert: '主管预警', clarify_rejected: '没采纳模型的追问', ticket: '工单留底', unverified: '原话没核对上，只当相关', confirm_moved: '改正了模型写错的段落号' };
+function eventText(e, passages) {
+  const p = e.payload || {};
+  const titles = (ids) => (ids || []).map((i) => `第 ${i} 段${passages[i] ? '「' + passages[i].title + '」' : ''}`).join('、');
+  switch (e.kind) {
+    case 'candidates': return `${titles(p.ids)}（本地检索，${p.when === 'partial' ? '说话过程中' : '说完后'}）`;
+    case 'confirm': return `${titles(p.ids)}，说完后 ${p.after_speech} 秒${SOURCE[p.simulated] ? '（' + SOURCE[p.simulated] + '）' : ''}`
+      + (p.quotes && Object.keys(p.quotes).length ? '。标给坐席的原话：' + Object.entries(p.quotes).map(([i, q]) => `第 ${i} 段“${q}”`).join('；') : '');
+    case 'unverified': return (p.items || []).map((w) => `第 ${w.id} 段：${w.why}` + (w.quote ? `（模型抄的是“${w.quote}”）` : '')).join('；') + (p.no_direct ? '。这一句没有核对过的答案，侧边栏提示了“话术里没有找到直接答案”' : '');
+    case 'confirm_moved': return `模型写的是第 ${p.said} 段，它抄的原话其实在第 ${p.actual} 段，按第 ${p.actual} 段算`;
+    case 'card': return `${(p.card || {})['诉求'] || ''}${((p.card || {})['要点'] || []).length ? '；要点：' + p.card['要点'].join('、') : ''}`;
+    case 'llm_request': return `${p.task === 'postcall' ? '挂断后整理' : '实时确认'} · ${SOURCE[p.simulated] || p.provider + ' ' + (p.model || '')} · ${p.ok ? '成功' : '失败：' + p.error}`
+      + ` · 总耗时 ${(p.total_ms / 1000).toFixed(1)} 秒${p.first_ms != null ? '，首字 ' + (p.first_ms / 1000).toFixed(1) + ' 秒' : ''}`
+      + `${p.usage && p.usage.input ? ' · 输入 ' + p.usage.input + ' token' + (p.usage.cached ? '（缓存命中 ' + p.usage.cached + '）' : '') : ''}`;
+    case 'retrieval': return `最接近的几段：${(p.ids || []).slice(0, 8).join('、')} · 最高相似度 ${(p.scores || [])[0] ?? '—'} · ${p.ms} 毫秒`;
+    case 'model_alert': return `${p.text}（没有展示给坐席，只留痕）`;
+    case 'emotion': return `${p.dir === 'down' ? '降到' : '变成'}“${p.label}”` + ((p.evidence || []).length ? `：${p.evidence.map((x) => '“' + x.words + '”').join('、')}` : '') + (p.note ? `（${p.note}）` : '');
+    case 'alert': return `${p.urgent ? '【现场安全】' : ''}${p.label}：来电人说“${p.words}”。已报到管理页，没有打扰坐席`;
+    case 'clarify_rejected': return `模型想让坐席问“${p.text}”，没有采纳：${p.why}。它列的 ${titles(p.ids)} 只当候选`;
+    case 'clarify': return `“${p.text}”，相关的 ${titles(p.ids)} 只当候选给出，说完后 ${p.after_speech} 秒`;
+    case 'confirm_rejected': return `第 ${(p.ids || []).join('、')} 段：${p.why || ''}`;
+    case 'ticket': return `工单 ${p.ticket_id} 号（${p.how === 'auto' ? '挂断后按模型的草稿自动留的，等人核对' : '主管手工建的'}）`;
+    case 'role_fix': return `改为${p.role}`;
+    case 'line_answer': case 'line_hangup': return '';
+    case 'passage_opened': return `第 ${p.id} 段`;
+    case 'search': return `“${p.q}”`;
+    case 'call_end': return (p.reason === 'hangup' ? `时长 ${mmss(p.duration)}` : `非正常结束（${p.reason}）`)
+      + (p.asr ? ` · 实时识别 ${p.asr.model}` + ((p.asr.billed_seconds || []).length ? `，计费 ${p.asr.billed_seconds.join(' + ')} 秒` : '') + (p.asr.error ? `，出错：${p.asr.error}` : '') : '')
+      + (p.audio && p.audio.segments ? ` · 声道：左 ${p.audio.rms_left} / 右 ${p.audio.rms_right}（均方根），相关系数 ${p.audio.correlation == null ? '—' : p.audio.correlation}，只有左有声 ${p.audio.segments['只有左']} 段、只有右 ${p.audio.segments['只有右']} 段、都有 ${p.audio.segments['都有']} 段` + (p.audio.dropped_chunks ? `，丢了 ${p.audio.dropped_chunks} 段` : '') : '');
+    case 'call_start': return p.source === 'replay' ? `回放 ${p.name}${p.speed !== 1 ? '，' + p.speed + ' 倍速' : ''}` : (p.source === 'file' ? `录音 ${p.name} 送实时识别（${p.engine}）` : p.source === 'live' ? `线路${p.direction === 'out' ? '呼出' : '呼入'} ${p.caller || ''}${p.engine ? '，实时识别 ' + p.engine : ''}` : '');
+    case 'recording_uploaded': return `${Math.round((p.bytes || 0) / 1024)} KB`;
+    case 'asr_final': return `${p.engine} · ${p.ok ? '成功，' + p.chars + ' 字' : '失败：' + p.error} · 耗时 ${(p.total_ms / 1000).toFixed(1)} 秒${p.parts > 1 ? '，分 ' + p.parts + ' 段' : ''}`;
+    default: return JSON.stringify(p);
+  }
+}
+async function pageCall(id) {
+  const d = await api('/api/calls/' + id);
+  if (d.error) { main.replaceChildren(h('div', { class: 'card pad' }, d.error)); return; }
+  const c = d.call, s = c.summary || {};
+  const audio = h('audio', { controls: '', preload: 'metadata', style: 'width:100%', src: c.recording ? `/api/calls/${id}/recording` : null });
+  const lines = h('div', { class: 'lines' });
+  const fin = s['定稿'] || {};
+  const perUtt = fin['逐句'] || {};
+  const differ = new Set(fin['差别大的句子'] || []);
+  const seekTo = (t) => { audio.currentTime = Math.max(0, (t || 0) - 0.3); audio.play(); };
+  const startOf = {};
+  const same = (a, b) => a.replace(/[^\u4e00-\u9fff0-9]/g, '') === b.replace(/[^\u4e00-\u9fff0-9]/g, '');
+  for (const u of d.utterances) {
+    startOf[u.utt_id] = u.t_start;
+    const f = perUtt[u.utt_id];
+    const cell = h('span', {}, u.text);
+    if (f && f['文字'] && !same(f['文字'], u.text)) cell.append(h('span', { class: 'final' + (differ.has(u.utt_id) ? ' differ' : '') }, '定稿：' + f['文字']));
+    else if (f && !f['文字'] && differ.has(u.utt_id)) cell.append(h('span', { class: 'final differ' }, '定稿里没有这一句（整段识别漏了，或者并进了别的句子）'));
+    lines.append(h('span', { class: 't', title: '点击从这里播放', onclick: () => seekTo(u.t_start) }, mmss(u.t_start)),
+      h('span', { class: roleClass(u.role) }, u.role || '未知'), cell);
+  }
+  const seek = (uttId) => { if (uttId in startOf) { seekTo(startOf[uttId]); audio.scrollIntoView({ block: 'nearest' }); } };
+  const shown = d.events.filter((e) => !['role_fix', 'asr_timing'].includes(e.kind));
+  // 识别的时间点：开口到出第一个字、说完到出定稿
+  const median = (xs) => { const v = xs.filter((x) => x != null && isFinite(x)).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; };
+  const timing = d.events.filter((e) => e.kind === 'asr_timing').map((e) => e.payload);
+  const firstLag = median(timing.filter((t) => t.first_partial_t != null && t.start != null).map((t) => t.first_partial_t - t.start));
+  const finalLag = median(timing.filter((t) => t.end != null).map((t) => t.final_t - t.end));
+  const startEvent = (d.events.find((e) => e.kind === 'call_start') || {}).payload || {};
+  const engineName = startEvent.engine || (d.utterances[0] || {}).engine || '';
+  const asrLine = timing.length ? `通话中的识别：${engineName || '未知'} · ${timing.length} 句` + (firstLag != null ? ` · 开口到出第一个字中位 ${firstLag.toFixed(2)} 秒` : '') + (finalLag != null ? ` · 说完到出定稿中位 ${finalLag.toFixed(2)} 秒` : '') : '';
+  const timeline = h('div', { class: 'timeline' });
+  for (const e of shown) timeline.append(h('span', { class: 'muted' }, mmss(e.t)), h('span', { class: 'strong' }, EVENT_NAME[e.kind] || e.kind), h('span', {}, eventText(e, d.passages)));
+
+  const checks = (s['话术核对'] || []).map((k) => h('tr', {}, h('td', {}, k['坐席说法']), h('td', { class: 'muted' }, k['话术原文'] || '（话术里没有）'),
+    h('td', {}, h('span', { class: 'chip ' + (k['结论'] === '一致' ? 'grey' : k['结论'] === '与话术冲突' ? 'red' : 'orange') }, k['结论']))));
+  const added = new Set(s['整理稿多出的句子'] || []);
+  const tidy = (s['整理稿'] || []).map((t) => h('div', { class: 'row', style: 'align-items:baseline;gap:10px' }, h('span', { class: roleClass(t['角色']), style: 'flex:0 0 46px' }, t['角色']),
+    h('span', { style: [...added].some((a) => (t['内容'] || '').includes(a.split('：').slice(1).join('：'))) ? 'background:var(--orange-bg);border-radius:4px;padding:0 4px' : '' }, t['内容'])));
+  const refresh = () => pageCall(id);
+
+  // 评分：八项，每项四种状态。分数是按最新的复核结果现算的，主管每判一条就变
+  const sc = d.score || { state: 'none', rows: [] };
+  const STATUS_CHIP = { done: 'grey', pending: 'orange', no_evidence: 'orange', na: 'grey' };
+  const act = (path, body, note) => async () => { const r = await api(`/api/calls/${id}/${path}`, body); if (r.error) alert2(r.error); else if (note) { alert2(note); setTimeout(refresh, 3500); } else refresh(); };
+  const alert2 = (text) => { tip.textContent = text; tip.classList.remove('hidden'); };
+  const tip = h('div', { class: 'note blue hidden' });
+  const scoreRows = sc.rows.map((r) => h('tr', { class: r.status === 'na' ? 'na' : '' }, h('td', {}, h('span', { class: 'strong' }, r.name),
+      r.units.length ? h('div', { class: 'sub' }, r.units.map((u) => `${{ done: '✓', missed: '✗', pending: '？', na: '—' }[u.state]} ${u.name}`).join('　')) : null,
+      r.deductions.map((x) => h('div', { class: 'sub' }, `−${num(x.points)}　${x.time ? x.time + ' ' : ''}${x.title}${x.auto ? '（程序按规则自动定的）' : ''}`)),
+      r.open.length ? h('div', { class: 'sub', style: 'color:var(--orange-ink)' }, `${r.open.length} 条等你确认：` + r.open.map((o) => `${o.title}（属实扣 ${num(o.points)}）`).join('；')) : null,
+      r.why ? h('div', { class: 'sub' }, r.why) : null, r.watch.map((w) => h('div', { class: 'sub faint' }, w))),
+    h('td', {}, h('span', { class: 'chip ' + STATUS_CHIP[r.status] }, r.label)),
+    h('td', { class: 'v' }, r.status === 'done' ? `${num(r.score)} / ${r.applicable}` : r.status === 'pending' ? `— / ${r.applicable}` : r.status === 'no_evidence' ? `— / ${r.full}` : '不计')));
+  const scoreCard = h('div', { class: 'card pad stack' },
+    h('div', { class: 'row between wrap' }, h('h2', {}, '评分'), h('span', { class: 'row wrap' }, sc.counted === false ? h('span', { class: 'chip grey' }, c.drill ? '演练，不计入成绩' : '回放，不计入成绩') : null,
+      h('span', { class: 'chip grey', title: '分值和秒数是演示用的默认值' }, sc['版本'] || '演示规则'))),
+    sc.state === 'none' ? h('div', { class: 'faint' }, sc.note || (c.status === 'processed' ? '这通电话没有评分。' : '挂断后处理还没完成。'))
+      : [sc.state === 'settled' ? h('div', {}, h('span', { class: 'score-total' }, num(sc.percent)), h('span', { class: 'muted' }, `　分　（${num(sc.got)} / ${sc.of}` + (sc.na.length ? `，${sc.na.join('、')}这通电话不适用` : '') + '）'))
+        : h('div', { class: 'note orange' }, `还不能出总分：${[sc.pending ? sc.pending + ' 项等你确认' : '', sc.missing ? sc.missing + ' 项资料不足' : ''].filter(Boolean).join('，')}。已经评完的部分 ${num(sc.got)} / ${sc.of}` + (sc.lost ? `，已确认扣分 ${num(sc.lost)}` : '') + '。'),
+        h('table', { class: 'score' }, h('tbody', {}, scoreRows)),
+        h('div', { class: 'small faint' }, '程序和模型只提出，你在下面的复核项里点“属实”才扣分。坐席在侧边栏看得到已经确认的扣分和原因，看不到还没确认的。')],
+    tip,
+    c.status === 'live' ? null : h('div', { class: 'row wrap' },
+      h('button', { class: 'btn small', type: 'button', onclick: act('drill', { drill: !c.drill }) }, c.drill ? '取消“演练”标记' : '标成演练（不计入成绩）'),
+      h('button', { class: 'btn small plain', type: 'button', title: '小结当时没做成，或者想让模型重新核对一遍。会调用模型', onclick: act('redo', {}, '已经开始重做，几秒到一两分钟后这一页会自己刷新。') }, '重做挂断后处理'),
+      h('button', { class: 'btn small plain', type: 'button', title: '不调用模型，只用已有的文字按现在的规则重新分析。判过的复核项保持原判', onclick: act('redo', { mode: 'score' }) }, '只重算评分')));
+
+  // 情绪：一条按时间的色带 + 每次变化的原因
+  const emo = c.emotion || null, steps = (emo && emo.timeline) || [], total = Math.max(c.duration || 0, ...steps.map((x) => x.t), 1);
+  const bar = h('div', { class: 'moodbar' });
+  if (steps.length) {
+    if (steps[0].t > 0) bar.append(h('span', { class: 'm-grey', style: `flex:${steps[0].t} 0 0` }));
+    steps.forEach((x, i) => { const end = i + 1 < steps.length ? steps[i + 1].t : total; if (end > x.t) bar.append(h('span', { class: 'm-' + MOOD_COLOR[x.level], style: `flex:${end - x.t} 0 0`, title: `${mmss(x.t)} ${x.label}`, onclick: () => seekTo(x.t) })); });
+  }
+  const moodCard = h('div', { class: 'card pad stack' }, h('div', { class: 'row between wrap' }, h('h2', {}, '来电人情绪'), emo && emo.peak != null ? moodChip(emo, true) : null),
+    !emo ? h('div', { class: 'faint' }, '这通电话没有情绪记录。') : emo.peak == null ? h('div', { class: 'faint' }, '没有识别到来电人的话。')
+      : [bar, h('div', { class: 'row between small muted' }, h('span', {}, '00:00'), h('span', {}, '灰 没有信号 · 蓝 平稳 · 黄 着急或留意语气 · 橙 不满 · 红 激动'), h('span', {}, mmss(total))),
+        steps.filter((x) => x.level > 0 || x.dir === 'down').length ? h('div', { class: 'timeline', style: 'grid-template-columns:52px 96px minmax(0,1fr)' }, steps.filter((x) => x.level > 0 || x.dir === 'down').flatMap((x) => [
+          h('span', { class: 't muted', style: 'cursor:pointer', onclick: () => seekTo(x.t) }, mmss(x.t)), h('span', { class: 'mood' }, h('i', { class: 'm-' + MOOD_COLOR[x.level] }), x.label),
+          h('span', {}, (x.evidence || []).length ? x.evidence.map((e) => `“${e.words}”`).join('、') + (x.note ? `（${x.note}）` : '') : (x.note || ''))]))
+          : h('div', { class: 'small muted' }, '整通电话来电人都很平稳。'),
+        h('div', { class: 'small faint' }, (emo.rebuilt ? '这是按文字事后补算的。' : '') + '只看来电人说的话。按词表判断，没有拿带情绪的真实来电验证过，会漏、也会多报。' + (c.source === 'box' ? '' : '回放的录音是单声道，谁是来电人是程序分的，可能分错。'))]);
+
+  main.replaceChildren(
+    h('div', { class: 'row between wrap' }, h('h2', {}, `${c.source === 'replay' ? '回放 ' + c.name : c.source === 'file' ? c.name + ' · 实时识别' : (c.name || '来电') + ' ' + (c.caller || '')} · ${c.seat_id} · ${when(c.started_at)} · 时长 ${mmss(c.duration)}`),
+      h('a', { href: '#/' }, '返回通话列表')),
+    h('div', { class: 'two' },
+      h('div', { class: 'stack' },
+        h('div', { class: 'card pad stack' }, h('div', { class: 'row between' }, h('h2', {}, '录音与机器转写'), h('span', { class: 'muted small' }, '点时间从那一句开始播放')),
+          c.recording ? audio : h('div', { class: 'faint small' }, '这通电话没有录音'),
+          asrLine && h('div', { class: 'small muted' }, asrLine),
+          fin['文字'] ? h('div', { class: 'note blue' }, `黑字是通话中的实时转写；蓝字是挂断后用整段录音重新识别的定稿（${fin['引擎']}，${fin['耗时秒']} 秒）。` +
+            (differ.size ? `底色标出的 ${differ.size} 句两份识别差别大，下结论前先回听。` : '两份识别没有差别大的句子。'))
+            : (fin['错误'] ? h('div', { class: 'note orange' }, '定稿没有做成：' + fin['错误']) : null),
+          lines),
+        h('div', { class: 'card pad stack' }, h('div', { class: 'row between' }, h('h2', {}, '通话中系统做了什么'), h('span', { class: 'muted small' }, '时间是通话的第几分几秒')),
+          c.script_version && d.script_now && c.script_version !== d.script_now ? h('div', { class: 'note blue' }, `这通电话当时用的是第 ${c.script_version} 版话术，现在是第 ${d.script_now} 版。下面引用的话术是当时那一版的原文`
+            + (Object.values(d.passages).some((x) => x.changed_since) ? `，其中第 ${Object.values(d.passages).filter((x) => x.changed_since).map((x) => x.id).join('、')} 段后来改过。` : '。')) : null,
+          timeline)),
+      h('div', { class: 'stack' },
+        scoreCard, moodCard,
+        h('div', { class: 'card pad stack' }, h('div', { class: 'row between' }, h('h2', {}, '复核与预警'), h('span', { class: 'muted small' }, `${d.reviews.filter((r) => r.status === 'open').length} 条待处理`)),
+          d.reviews.length ? [...d.reviews].sort((x, y) => (x.status !== 'open') - (y.status !== 'open') || (y.kind === 'alert') - (x.kind === 'alert'))
+            .map((r) => reviewNode(r, false, refresh, c.recording ? seek : null)) : h('div', { class: 'faint' }, c.status === 'processed' ? '没有复核项。' : '挂断后处理还没完成。')),
+        h('div', { class: 'card pad stack' }, h('div', { class: 'row between' }, h('h2', {}, '挂断后整理'), SOURCE[s.simulated] ? h('span', { class: 'chip grey' }, SOURCE[s.simulated]) : (s.model ? h('span', { class: 'chip grey' }, s.model) : null)),
+          s['错误'] && h('div', { class: 'note orange' }, '模型没有给出结果：' + s['错误']),
+          s['来电诉求'] && h('div', { class: 'kv' }, h('span', { class: 'muted' }, '来电诉求'), h('span', {}, s['来电诉求']), s['来电类型'] && h('span', { class: 'muted' }, '类型'), s['来电类型'] && h('span', {}, s['来电类型'])),
+          s['需要主管关注'] && h('div', { class: 'note orange' }, '模型认为需要主管关注：' + (s['关注原因'] || '')),
+          checks.length ? h('table', {}, h('thead', {}, h('tr', {}, ...['坐席说法', '话术原文', '结论'].map((t) => h('th', {}, t)))), h('tbody', {}, checks)) : null,
+          s['复述稿'] && h('div', { class: 'kv' }, h('span', { class: 'muted' }, '复述稿'), h('span', {}, s['复述稿'])),
+          s['工单草稿'] && h('div', { class: 'kv' }, ...Object.entries(s['工单草稿']).flatMap(([k, v]) => [h('span', { class: 'muted' }, k), h('span', {}, typeof v === 'object' ? JSON.stringify(v) : v)])),
+          // 工单留底：这通电话已经有工单的给出入口；没有的（咨询类不自动留）可以手工建一张
+          h('div', { class: 'row wrap' }, (d.tickets || []).map((t) => h('a', { class: 'chip ' + TICKET_CHIP[t.status], href: '#/ticket/' + t.id }, `工单 ${t.id} 号 · ${t.status_name}`)),
+            c.status === 'processed' && !(d.tickets || []).length ? h('button', { class: 'btn small', type: 'button', onclick: async () => {
+              const r = await api('/api/tickets/new', { call_id: c.id }); if (r.ticket) location.hash = '#/ticket/' + r.ticket.id; } }, '给这通电话建工单') : null),
+          tidy.length ? h('details', {}, h('summary', { class: 'small', style: 'cursor:pointer;color:var(--blue-ink)' }, '看模型的整理稿（底色标出的是转写里找不到对应的句子）'), h('div', { class: 'stack', style: 'gap:4px;margin-top:8px;font-size:13px' }, tidy)) : null),
+        c.card && c.card['诉求'] ? h('div', { class: 'card pad stack' }, h('h2', {}, '通话中的诉求卡'), h('div', { class: 'kv' }, h('span', { class: 'muted' }, '诉求'), h('span', {}, c.card['诉求']),
+          h('span', { class: 'muted' }, '类型'), h('span', {}, c.card['类型'] || ''), h('span', { class: 'muted' }, '要点'), h('span', {}, (c.card['要点'] || []).join('、') || '—'))) : null)));
+}
+
+// ---- 工单 ----
+// 草稿是模型按通话起草的，没有人看过；主管核对后转成“待处理”才算一张正式的工单。每一步都留痕。
+const TICKET_CHIP = { draft: 'orange', open: 'blue', doing: 'blue', done: 'grey', void: 'grey' };
+let ticketFilter = '';
+async function pageTickets() {
+  const d = await api('/api/tickets' + (ticketFilter ? '?status=' + ticketFilter : ''));
+  paintTickets(d.counts);
+  const total = Object.values(d.counts).reduce((a, b) => a + b, 0);
+  const pick = (value, label, n) => h('button', { type: 'button', class: ticketFilter === value ? 'on' : '', onclick: () => { ticketFilter = value; pageTickets(); } }, `${label} ${n}`);
+  const rows = d.tickets.map((t) => h('tr', { class: 'clickable', tabindex: 0, onclick: () => { location.hash = '#/ticket/' + t.id; }, onkeydown: (e) => { if (e.key === 'Enter') location.hash = '#/ticket/' + t.id; } },
+    h('td', { class: 'strong' }, t.id), h('td', {}, h('span', { class: 'chip ' + TICKET_CHIP[t.status] }, d.status_names[t.status] || t.status)),
+    h('td', {}, t.kind || h('span', { class: 'faint' }, '—')), h('td', {}, t.title || h('span', { class: 'faint' }, '（还没有写诉求）')),
+    h('td', {}, t.contact || t.caller || h('span', { class: 'faint' }, '—')), h('td', { class: 'muted' }, t.seat_id || '—'),
+    h('td', { class: 'muted small' }, t.source === 'auto' ? '挂断后自动留' : '手工建'), h('td', { class: 'muted small' }, when(t.created_at)), h('td', { class: 'muted small' }, when(t.updated_at))));
+  main.replaceChildren(h('div', { class: 'card pad stack' },
+    h('div', { class: 'row between wrap' }, h('h2', {}, '工单'),
+      h('button', { class: 'btn small', type: 'button', onclick: async () => { const r = await api('/api/tickets/new', {}); if (r.ticket) location.hash = '#/ticket/' + r.ticket.id; } }, '新建一张空白工单')),
+    h('div', { class: 'note blue' }, '投诉、求助、建议类的电话，挂断后会按模型起草的内容自动留一张“草稿”。草稿没有人看过，核对、改好以后点“转待处理”才算一张正式的工单。这里的工单只留在本系统里，没有写进别的工单系统。'),
+    h('div', { class: 'filters' }, pick('', '全部', total), ...Object.entries(d.status_names).map(([k, n]) => pick(k, n, d.counts[k] || 0))),
+    rows.length ? h('table', {}, h('thead', {}, h('tr', {}, ...['编号', '状态', '类型', '诉求', '联系号码', '坐席', '来源', '建单', '最近改动'].map((t) => h('th', {}, t)))), h('tbody', {}, rows))
+      : h('div', { class: 'faint' }, ticketFilter ? '这个状态下没有工单。' : '还没有工单。')));
+}
+
+async function pageTicket(id) {
+  const d = await api('/api/tickets/' + id);
+  if (d.error) { main.replaceChildren(h('div', { class: 'card pad note orange' }, d.error)); return; }
+  const t = d.ticket, c = d.call;
+  const title = h('input', { type: 'text', value: t.title || '', placeholder: '一句话：来电人要办的事' });
+  const kind = h('select', {}, h('option', { value: '' }, '（没选）'), ...d.kinds.map((k) => h('option', { value: k }, k))); kind.value = t.kind || '';
+  const contact = h('input', { type: 'text', value: t.contact || '', placeholder: '来电人在电话里报的号码；没报就空着' });
+  const note = h('textarea', { placeholder: '处理记录：联系了谁、怎么答复的、结果' }); note.value = t.note || '';
+  const fieldBox = h('div', { class: 'stack', style: 'gap:6px' });
+  const addField = (k, v) => {
+    const key = h('input', { type: 'text', value: k, placeholder: '要素' }), val = h('textarea', { placeholder: '内容', rows: 1 }); val.value = v;
+    const row = h('div', { class: 'field-row' }, key, val, h('button', { class: 'btn plain small', type: 'button', title: '去掉这一项', onclick: () => row.remove() }, '×'));
+    fieldBox.append(row);
+  };
+  for (const [k, v] of Object.entries(t.fields || {})) addField(k, v);
+  const collect = () => ({ title: title.value, kind: kind.value, contact: contact.value, note: note.value,
+    fields: Object.fromEntries([...fieldBox.children].map((r) => [r.children[0].value.trim(), r.children[1].value]).filter(([k]) => k)) });
+  const msg = h('span', { class: 'muted small' });
+  const save = async (status) => {
+    const r = await api(`/api/tickets/${t.id}/update`, { ...collect(), ...(status ? { status } : {}) });
+    if (r.error) { msg.textContent = '没有保存：' + r.error; return; }
+    await pageTicket(t.id);
+  };
+  // 每个状态下能走的下一步。作废和办结都可以再打开，不删任何东西
+  const NEXT = { draft: [['open', '核对无误，转待处理', 'primary'], ['void', '作废', 'plain']], open: [['doing', '开始处理', 'primary'], ['done', '已办结', ''], ['void', '作废', 'plain']],
+    doing: [['done', '已办结', 'primary'], ['open', '退回待处理', 'plain']], done: [['open', '重新打开', 'plain']], void: [['draft', '恢复成草稿', 'plain']] };
+  const draft = t.draft || {}, drafted = draft['工单草稿'];
+  const callSeek = c ? h('div', { class: 'kv' }, h('span', { class: 'muted' }, '通话'), h('a', { href: '#/call/' + c.id }, `${when(c.started_at)} · ${c.seat_id || ''} · ${mmss(c.duration)}，看文字稿和录音`),
+    h('span', { class: 'muted' }, '来电号码'), h('span', {}, t.caller || '—')) : h('div', { class: 'faint' }, '这张工单不是从哪通电话来的。');
+  main.replaceChildren(h('div', { class: 'stack', style: 'gap:16px' },
+    h('div', { class: 'row between wrap' }, h('div', { class: 'row' }, h('a', { href: '#/tickets' }, '← 工单'), h('h2', { style: 'margin:0 0 0 12px' }, `工单 ${t.id} 号`),
+      h('span', { class: 'chip ' + TICKET_CHIP[t.status], style: 'margin-left:10px' }, d.status_names[t.status] || t.status)),
+      h('span', { class: 'muted small' }, `${t.source === 'auto' ? '挂断后自动留底' : '手工建'} · 建于 ${when(t.created_at)} · 最近改动 ${when(t.updated_at)}`)),
+    h('div', { class: 'two' },
+      h('div', { class: 'card pad stack' },
+        t.status === 'draft' && t.source === 'auto' ? h('div', { class: 'note orange' }, '这是模型按通话起草的，还没有人核对。内容以录音和文字稿为准，改好再转待处理。') : null,
+        h('div', { class: 'form' }, h('label', {}, '诉求'), title, h('label', {}, '类型'), h('div', {}, kind),
+          h('label', {}, '来电人报的号码'), contact,
+          h('label', {}, '要素'), h('div', { class: 'stack', style: 'gap:6px' }, fieldBox, h('div', {}, h('button', { class: 'btn plain small', type: 'button', onclick: () => addField('', '') }, '加一项'))),
+          h('label', {}, '处理记录'), note),
+        h('div', { class: 'row wrap' }, h('button', { class: 'btn', type: 'button', onclick: () => save('') }, '保存'),
+          ...(NEXT[t.status] || []).map(([st, label, cls]) => h('button', { class: 'btn ' + cls, type: 'button', onclick: () => save(st) }, label)), msg)),
+      h('div', { class: 'stack' },
+        h('div', { class: 'card pad stack' }, h('h2', {}, '来自哪通电话'), callSeek,
+          draft['复述稿'] ? h('div', { class: 'kv' }, h('span', { class: 'muted' }, '复述稿'), h('span', {}, draft['复述稿'])) : null,
+          (draft['来电人报的号码'] || []).length > 1 ? h('div', { class: 'kv' }, h('span', { class: 'muted' }, '电话里报过'), h('span', {}, draft['来电人报的号码'].join('、'))) : null),
+        drafted ? h('div', { class: 'card pad stack' }, h('div', { class: 'row between' }, h('h2', {}, '模型起草时的原样'), h('span', { class: 'muted small' }, '留底，不随上面的修改变化')),
+          h('div', { class: 'kv' }, ...(typeof drafted === 'object' ? Object.entries(drafted) : [['内容', drafted]]).flatMap(([k, v]) => [h('span', { class: 'muted' }, k), h('span', {}, typeof v === 'object' ? JSON.stringify(v) : String(v))]))) : null,
+        h('div', { class: 'card pad stack' }, h('h2', {}, '经过'),
+          h('div', { class: 'steps' }, ...(t.history || []).flatMap((x) => [h('span', { class: 'muted' }, when(x.t)), h('span', { class: 'muted' }, x.who), h('span', {}, x.what)]))))) ));
+  api('/api/tickets').then((x) => paintTickets(x.counts)).catch(() => {});
+}
+
+// ---- 日报、周报 ----
+// 只算真电话、没标成演练的。口径写在页面上，导出的文件开头也写着。报表和导出的文件里号码是完整的。
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+let reportRange = null;
+async function pageReport() {
+  const today = new Date(), shift = (n) => { const d = new Date(today); d.setDate(d.getDate() + n); return d; };
+  const monday = shift(-((today.getDay() + 6) % 7));       // 这一周的星期一
+  const QUICK = [['今天', today, today], ['昨天', shift(-1), shift(-1)], ['本周', monday, today],
+    ['上周', new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() - 7), new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() - 1)], ['最近 7 天', shift(-6), today]];
+  reportRange = reportRange || [iso(today), iso(today), '今天'];
+  const [first, last, picked] = reportRange;
+  const d = await api(`/api/report?from=${first}&to=${last}`);
+  if (d.error) { main.replaceChildren(h('div', { class: 'card pad note orange' }, d.error)); reportRange = null; return; }
+  const from = h('input', { type: 'date', value: d.first }), to = h('input', { type: 'date', value: d.last });
+  const go = (a, b, label) => { reportRange = [a, b, label || '']; pageReport(); };
+  const t = d.total, time = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+  const tile = (label, value, sub) => h('div', { class: 'card pad tile' }, h('span', { class: 'muted small' }, label), h('b', {}, value), sub ? h('small', {}, sub) : null);
+  const kinds = Object.entries(t.kinds).sort((a, b) => b[1] - a[1]);
+  const cells = (x) => [x.calls, time(x.mean_seconds), x.average == null ? '—' : num(x.average), `${x.settled} / ${x.business}`, x.pending + x.missing, x.with_emotion ? `${x.upset} / ${x.with_emotion}` : '—',
+    x.alerts ? `${x.alerts}（未处置 ${x.alerts_open}）` : 0, x.reviews ? `${x.reviews}（待判 ${x.reviews_open}）` : 0, x.tickets];
+  const head = ['真电话', '平均时长', '平均分', '已结清 / 计分', '没结清', '不满或激动 / 有情绪记录', '主管预警', '复核项', '工单'];
+  const csv = (which, label) => h('a', { class: 'btn small', href: `/api/report.csv?which=${which}&from=${d.first}&to=${d.last}`, download: '' }, label);
+  const title = d.first === d.last ? `日报 · ${d.first}` : `${d.days_count === 7 ? '周报' : '报表'} · ${d.first} 到 ${d.last}`;
+  main.replaceChildren(h('div', { class: 'stack', style: 'gap:16px' },
+    h('div', { class: 'card pad stack' },
+      h('div', { class: 'row between wrap' }, h('h2', {}, title), h('span', { class: 'muted small' }, `生成于 ${when(d.generated_at)}` + (d.rules_version ? ` · 评分规则：${d.rules_version}` : ''))),
+      h('div', { class: 'row wrap noprint' }, h('div', { class: 'filters' }, QUICK.map(([label, a, b]) => h('button', { type: 'button', class: picked === label ? 'on' : '', onclick: () => go(iso(a), iso(b), label) }, label))),
+        from, h('span', { class: 'muted' }, '到'), to, h('button', { class: 'btn small', type: 'button', onclick: () => go(from.value, to.value) }, '查看')),
+      h('div', { class: 'row wrap noprint' }, csv('days', '导出按天汇总'), csv('calls', '导出通话明细'), csv('tickets', '导出工单'),
+        h('button', { class: 'btn plain small', type: 'button', onclick: () => window.print() }, '打印 / 存成 PDF'),
+        h('span', { class: 'muted small' }, '导出的是 CSV，Excel 或 WPS 直接打开。里面的号码是完整的，往外发之前留意。'))),
+    h('div', { class: 'tiles' }, tile('真电话', t.calls, `共 ${time(t.seconds)}，平均 ${time(t.mean_seconds)}`),
+      tile('平均分', t.average == null ? '—' : num(t.average), `已结清 ${t.settled} 通 / 计分 ${t.business} 通` + (t.pending + t.missing ? `，${t.pending + t.missing} 通没结清` : '')),
+      tile('主管预警', t.alerts, t.alerts ? `已处置 ${t.alerts_done} · 误报 ${t.alerts_false} · 未处置 ${t.alerts_open}` + (t.urgent ? ` · 现场安全 ${t.urgent}` : '') : '这段时间没有'),
+      tile('工单', t.tickets, Object.entries(d.ticket_status).map(([k, n]) => `${d.status_names[k] || k} ${n}`).join(' · ') || '这段时间没有')),
+    h('div', { class: 'card pad stack' }, h('h2', {}, '怎么算的'),
+      h('ul', { class: 'small', style: 'margin:0;padding-left:18px;color:var(--muted)' }, d.notes.map((n) => h('li', {}, n))),
+      h('div', { class: 'small' }, `没有计入：回放和文件送识别 ${d.skipped.replay} 通，标成演练的 ${d.skipped.drill} 通。` + (t.no_summary ? `有 ${t.no_summary} 通的小结没做成，类型记在“没有小结”里。` : ''))),
+    t.calls ? h('div', { class: 'card pad stack' }, h('h2', {}, '来电类型'),
+      h('div', { class: 'row wrap' }, kinds.map(([k, n]) => h('span', { class: 'chip grey', style: 'font-size:13px' }, `${k} ${n} 通（${Math.round(n / t.calls * 100)}%）`)))) : null,
+    d.days.length > 1 ? h('div', { class: 'card pad stack' }, h('h2', {}, '按天'),
+      h('table', { class: 'num' }, h('thead', {}, h('tr', {}, ...['日期', ...head].map((x) => h('th', {}, x)))),
+        h('tbody', {}, d.days.map((x) => h('tr', {}, h('td', {}, x.day.slice(5)), ...cells(x).map((v) => h('td', {}, v)))), h('tr', { class: 'sum' }, h('td', {}, '合计'), ...cells(t).map((v) => h('td', {}, v)))))) : null,
+    d.seats.length ? h('div', { class: 'card pad stack' }, h('h2', {}, '按坐席'),
+      h('table', { class: 'num' }, h('thead', {}, h('tr', {}, ...['坐席', ...head].map((x) => h('th', {}, x)))),
+        h('tbody', {}, d.seats.map((x) => h('tr', {}, h('td', { class: 'strong' }, x.seat_id), ...cells(x).map((v) => h('td', {}, v))))))) : null,
+    h('div', { class: 'card pad stack' }, h('div', { class: 'row between' }, h('h2', {}, '这段时间的通话'), h('span', { class: 'muted small' }, `${d.calls.length} 通`)),
+      d.calls.length ? h('table', {}, h('thead', {}, h('tr', {}, ...['时间', '坐席', '来电号码', '时长', '类型', '诉求', '评分', '情绪最高', '预警', '工单'].map((x) => h('th', {}, x)))),
+        h('tbody', {}, d.calls.map((c) => h('tr', { class: 'clickable', onclick: () => { location.hash = '#/call/' + c.id; } }, h('td', { class: 'muted small' }, when(c.started_at)), h('td', {}, c.seat_id), h('td', {}, c.caller || h('span', { class: 'faint' }, '—')), h('td', {}, time(c.duration)),
+          h('td', {}, c.kind), h('td', {}, c.need || h('span', { class: 'faint' }, '—')), h('td', {}, c.score == null ? h('span', { class: 'faint small' }, c.score_state) : h('b', {}, num(c.score))),
+          h('td', {}, c.emotion || h('span', { class: 'faint' }, '—')), h('td', {}, c.alerts || h('span', { class: 'faint' }, '0')),
+          h('td', {}, c.tickets.length ? c.tickets.map((x) => `${x.id} 号 ${d.status_names[x.status] || x.status}`).join('、') : h('span', { class: 'faint' }, '—'))))))
+        : h('div', { class: 'faint' }, '这段时间没有真电话。回放和演练不算。'))));
+}
+
+// ---- 话术 ----
+// 更新话术：上传一份新的 Word 文档 → 和现行版逐段对比 → 主管逐条确认 → 发布成新版本，侧边栏会提示坐席这次改了哪几处。
+// 拆段和对比是 hub/kb_pipeline.py 做的。段落号是稳定的：改了几个字还是原来的号。
+const diffText = (it, side) => (it.spans && it.spans.length ? it.spans : [{ op: 'equal', text: side === 'old' ? it.old_text : it.new_text }])
+  .filter((x) => x.op === 'equal' || x.op === (side === 'old' ? 'delete' : 'insert')).map((x) => x.op === 'equal' ? x.text : h('span', { class: side === 'old' ? 'del' : 'ins' }, x.text));
+function pendingNode(pd, redraw) {
+  const choice = Object.fromEntries(pd.items.map((it) => [it.id, it.decision]));
+  const card = (it) => {
+    const yes = it.kind === 'removed' ? '作废这一段' : '采纳', no = it.kind === 'removed' ? '保留不动' : '不采纳';
+    const btn = (value, label) => h('button', { type: 'button', class: choice[it.id] === value ? 'on' : '', onclick: (e) => { choice[it.id] = value; for (const x of e.target.parentNode.children) x.classList.toggle('on', x === e.target); count(); } }, label);
+    const nums = it.numbers_changed.filter((x) => x.old || x.new).map((x) => h('span', { class: 'chip orange' }, it.kind === 'changed' ? `${x.old || '（无）'} → ${x.new || '（无）'}` : (x.new || x.old)));
+    return h('div', { class: 'change' },
+      h('div', { class: 'row between wrap' }, h('div', { class: 'row wrap' }, h('span', { class: 'chip ' + (it.kind === 'removed' ? 'orange' : 'blue') }, it.kind_name), h('b', {}, `第 ${it.id} 段`),
+        h('span', { class: 'muted small' }, it.section), it.moved ? h('span', { class: 'chip grey' }, '位置也变了') : null, it.kind === 'changed' ? nums : null), h('div', { class: 'filters' }, btn('accept', yes), btn('reject', no))),
+      it.kind === 'changed' ? h('div', { class: 'sides' }, h('div', {}, h('div', { class: 'muted small' }, '现行'), h('div', { class: 'pre' }, diffText(it, 'old'))), h('div', {}, h('div', { class: 'muted small' }, '新文档'), h('div', { class: 'pre' }, diffText(it, 'new'))))
+        : h('div', { class: 'pre' }, it.kind === 'added' ? it.new_text : it.old_text));
+  };
+  const main1 = pd.items.filter((it) => !it.trivial && it.kind !== 'removed'), gone = pd.items.filter((it) => it.kind === 'removed'), trivial = pd.items.filter((it) => it.trivial && it.kind !== 'removed');
+  const label = h('input', { type: 'text', placeholder: '给这一版起个名字（可以不填）', style: 'width:300px' }), msg = h('span', { class: 'small' });
+  const go = h('button', { class: 'btn primary', type: 'button' }, '发布');
+  const count = () => { const n = Object.values(choice).filter((v) => v === 'accept').length; go.textContent = `发布（采纳 ${n} 处）`; go.disabled = !n; };
+  go.onclick = async () => {
+    go.disabled = true; msg.textContent = '正在发布 …';
+    const r = await api('/api/script/publish', { id: pd.id, decisions: choice, label: label.value });
+    if (r.error) { msg.textContent = '没有发布：' + r.error; go.disabled = false; return; }
+    redraw();
+  };
+  count();
+  const sm = pd.summary || {};
+  return h('div', { class: 'card pad stack', style: 'border-color:var(--blue-line)' },
+    h('div', { class: 'row between wrap' }, h('h2', {}, '等你确认：' + pd.file), h('span', { class: 'muted small' }, `上传于 ${when(pd.uploaded_at)} · 对着现行的第 ${pd.base_version} 版比`)),
+    h('div', { class: 'small' }, `新文档 ${pd.new_passages} 段：没变 ${sm.same ?? '—'} 段` + (pd.moved ? `（其中 ${pd.moved} 段只是换了位置）` : '') + `，改了 ${sm.changed ?? 0} 段，新增 ${sm.added ?? 0} 段，现行版里有、新文档里没有 ${sm.removed ?? 0} 段。`
+      + (pd.skipped_gray ? `文档里 ${pd.skipped_gray} 处灰色（已作废）的内容没有算进来。` : '') + (pd.images ? `文档里有 ${pd.images} 张图：这一版不处理图片，沿用现有的图片转写。` : '')),
+    main1.length ? main1.map(card) : h('div', { class: 'faint' }, '没有改了内容或者新增的段落。'),
+    gone.length ? h('details', {}, h('summary', { style: 'cursor:pointer' }, `新文档里没有的 ${gone.length} 段（默认都保留不动。可能是真的作废了，也可能是这份文档不全；确定作废的再点“作废这一段”）`), h('div', { class: 'stack', style: 'margin-top:10px' }, gone.map(card))) : null,
+    trivial.length ? h('details', {}, h('summary', { style: 'cursor:pointer' }, `只改了标点或空格的 ${trivial.length} 段（默认采纳）`), h('div', { class: 'stack', style: 'margin-top:10px' }, trivial.map(card))) : null,
+    h('div', { class: 'note blue' }, '发布以后：新版本马上生效，侧边栏会提示坐席“话术更新了几处”；旧通话回看的仍然是当时那一版的原文。有坐席正在通话时不能发布。新增的段落暂时没有场馆标签。'),
+    h('div', { class: 'row wrap' }, label, go, h('button', { class: 'btn plain', type: 'button', onclick: async () => { await api('/api/script/discard', {}); redraw(); } }, '放弃这份对比'), msg));
+}
+async function pageScript() {
+  const d = await api('/api/script');
+  const v = d.active_version;
+  const q = h('input', { type: 'text', placeholder: '按内容或段号筛选', style: 'width:260px' });
+  const sel = h('select', {}, h('option', { value: '' }, '全部状态'), ...Object.entries(d.state_names).map(([k, n]) => h('option', { value: k }, n)));
+  const body = h('tbody');
+  const draw = () => {
+    const key = q.value.trim();
+    const rows = d.passages.filter((p) => (!sel.value || p.state === sel.value) && (!key || p.text.includes(key) || String(p.id) === key)).slice(0, 400);
+    body.replaceChildren(...rows.map((p) => h('tr', {}, h('td', { class: 'muted' }, p.id), h('td', { class: 'muted small' }, p.section), h('td', { class: 'pre' }, p.text),
+      h('td', {}, h('span', { class: 'chip ' + (p.state === 'active' ? 'blue' : 'orange') }, d.state_names[p.state] || p.state)))));
+  };
+  q.oninput = sel.onchange = draw; draw();
+  const upMsg = h('span', { class: 'small' });
+  const file = h('input', { type: 'file', accept: '.docx', class: 'hidden' });
+  file.onchange = async () => {
+    const f = file.files[0]; if (!f) return;
+    upMsg.textContent = `正在读 ${f.name} 并和现行版对比 …`;
+    try {
+      const r = await (await fetch('/api/script/upload?name=' + encodeURIComponent(f.name), { method: 'POST', body: f })).json();
+      if (r.error) { upMsg.textContent = '没有读成：' + r.error; file.value = ''; return; }
+      pageScript();
+    } catch (e) { upMsg.textContent = '上传没成：' + e.message; }
+  };
+  const news = d.news, active = d.passages.filter((p) => p.state === 'active').length;
+  main.replaceChildren(h('div', { class: 'stack', style: 'gap:16px' },
+    h('div', { class: 'card pad stack' }, h('div', { class: 'row between wrap' }, h('h2', {}, '话术'), h('span', { class: 'muted small' }, v ? `现行：第 ${v.id} 版 · ${v.label} · ${when(v.imported_at)} 生效` : '还没有话术')),
+      h('div', { class: 'small' }, `现行文字段落 ${active} 段` + (d.pictures ? `，另有 ${d.pictures} 张图里的内容当作话术` : '') + `。历史上一共 ${d.versions.length} 版。`),
+      h('div', { class: 'row wrap' }, file, h('button', { class: 'btn', type: 'button', onclick: () => file.click() }, d.pending ? '换一份文档重新对比' : '更新话术：上传新的 Word 文档'), upMsg,
+        h('span', { class: 'muted small' }, '上传后先给你看和现行版的逐段对比，你确认了才生效。')),
+      news ? h('details', {}, h('summary', { style: 'cursor:pointer' }, `这一版相对第 ${news.from_version} 版采纳了 ${news.changes.length} 处改动（${when(news.published_at)} 发布，来自 ${news.file}）`),
+        h('div', { class: 'stack', style: 'margin-top:8px;font-size:13px' }, news.changes.map((c) => h('div', {}, h('b', {}, `${c.kind_name} 第 ${c.id} 段 `), c.title,
+          (c.numbers_changed || []).filter((x) => x.old && x.new).map((x) => h('span', { class: 'chip orange', style: 'margin-left:6px' }, `${x.old} → ${x.new}`)))))) : null),
+    d.pending ? pendingNode(d.pending, pageScript) : null,
+    h('div', { class: 'card pad stack' },
+      h('div', { class: 'kv' }, ...Object.entries(d.fixed_phrases).flatMap(([k, parts]) => [h('span', { class: 'muted' }, k), h('span', {}, parts.join(' ／ '))])),
+      h('div', { class: 'row wrap' }, q, sel, h('span', { class: 'muted small' }, `共 ${d.passages.length} 段`)),
+      h('table', {}, h('thead', {}, h('tr', {}, ...['段号', '小节', '内容', '状态'].map((t) => h('th', {}, t)))), body))));
+}
+
+// ---- 运行状态 ----
+async function pageStatus() {
+  const s = await api('/api/status');
+  const prov = (p) => SOURCE[p.simulated] ? `${SOURCE[p.simulated]}${p.note ? '：' + p.note : ''}` : `${p.name} · ${p.model} · ${p.base_url} · ${p.key_set ? 'key 已填' : 'key 还没填'}`;
+  main.replaceChildren(h('div', { class: 'card pad stack' }, h('h2', {}, '运行状态'),
+    h('div', { class: 'kv' }, h('span', { class: 'muted' }, '中枢版本'), h('span', {}, s.version), h('span', { class: 'muted' }, '话术'), h('span', {}, `第 ${s.script.version} 版，现行 ${s.script.active} 段`),
+      h('span', { class: 'muted' }, '第一级检索'), h('span', {}, s.retrieval === 'lexical' ? '文字加读音匹配（基线，门槛设得很高）' : s.retrieval),
+      h('span', { class: 'muted' }, '实时模型'), h('span', {}, prov(s.providers.realtime)), h('span', { class: 'muted' }, '挂断后模型'), h('span', {}, prov(s.providers.postcall)),
+      h('span', { class: 'muted' }, '挂断后定稿'), h('span', {}, s.providers.postcall_asr.name === 'none' ? '不做' : prov(s.providers.postcall_asr)),
+      h('span', { class: 'muted' }, '打分和情绪'), h('span', {}, s.rules ? (s.rules.scoring ? '' : '打分没有启用 · ') + `规则“${s.rules.version || '没有版本号'}”：打分 ${s.rules.items} 项，禁语 ${s.rules.banned} 条，情绪词 ${s.rules.emotion} 条，预警词 ${s.rules.alerts} 条` + (s.rules.problems.length ? '。有问题：' + s.rules.problems.join('；') : '') : '这个版本的中枢还没有'),
+      h('span', { class: 'muted' }, '在线坐席'), h('span', {}, s.seats.length ? s.seats.map((x) => `${x.id}（引擎 ${x.engine}${x.in_call ? '，通话中' : ''}）`).join('、') : '没有')),
+    h('div', { class: 'small faint' }, '换模型、换引擎：改程序文件夹里的 config.toml，重启生效。key 在 keys.toml。')));
+}
+
+// ---- 路由 ----
+async function route() {
+  const [, name, arg] = (location.hash || '#/').split('/');
+  try {
+    const status = await (await fetch('/api/status')).json();
+    if (!status.logged_in) return showLogin();
+    document.getElementById('nav').classList.remove('hidden');
+    for (const a of document.querySelectorAll('nav a[data-r]')) a.classList.toggle('on', a.dataset.r === (name === 'call' ? '' : name === 'ticket' ? 'tickets' : name || ''));
+    clearInterval(liveTimer);
+    if (name === 'call' && arg) await pageCall(arg);
+    else if (name === 'reviews') await pageReviews();
+    else if (name === 'tickets') await pageTickets();
+    else if (name === 'report') await pageReport();
+    else if (name === 'ticket' && arg) await pageTicket(arg);
+    else if (name === 'script') await pageScript();
+    else if (name === 'status') await pageStatus();
+    else await pageCalls();
+  } catch (e) { if (e.message !== '未登录') main.replaceChildren(h('div', { class: 'card pad note red' }, '页面出错：' + e.message)); }
+}
+window.onhashchange = route;
+route();
+</script>
+</body>
+</html>

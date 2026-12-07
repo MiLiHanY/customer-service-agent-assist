@@ -1,0 +1,142 @@
+# 客服坐席辅助系统 · 配置（不含密钥，密钥在 keys.toml，第一次启动时自动生成）
+# 改完保存，重启生效。路径都相对于本文件所在的文件夹，换机器不用改。
+#
+# 这份配置开箱是“离线演示”：不联网、不需要任何密钥，回放 samples 里的虚构样例。
+# 要接真电话，需要自己补三样（约定和骨架见 docs/接入.md）：
+#   线路      [line]                 电话从哪里来
+#   实时识别  [asr_realtime]         通话中把声音变成文字
+#   大模型    [providers.*]          通话中确认话术、挂断后整理和核对（任何 OpenAI 协议的接口）
+# 另有两样可选：向量检索 [embedding]、挂断后整段识别 [postcall_asr]。
+
+[hub]
+host = "127.0.0.1"        # 只给本机用。要让别的电脑访问时改成 "0.0.0.0"
+port = 8787
+data_dir = "data"         # 数据库、录音、日志都在这里；迁移时连同它一起拷走
+open_browser = true       # 中枢起来后自动打开侧边栏
+ui_window = "shell"       # shell = 停靠外壳 AssistBar.exe（贴在屏幕一侧并占住位置）；app = Edge 的应用模式窗口；browser = 默认浏览器。前一种不行会自动用后一种
+shell_exe = "外壳/out/AssistBar/AssistBar.exe"    # 停靠外壳的位置。要先在 Windows 上编译（外壳/build.bat）；没编译就自动用后两种
+ui_width = 420            # Edge 应用模式窗口的宽度（停靠外壳的宽度在它自己的 assistbar.json 里）
+dev_tools = true          # 侧边栏底部显示“开发面板”的入口（http://127.0.0.1:8787/seat?dev=1）。上线后改成 false
+
+[network]
+# 这台电脑如果开着代理软件或加速器，系统里会留一个“系统代理”。程序默认不理它，直接连各个接口：
+# 绕代理会让连接变慢、长连接中途被掐。只有这台电脑必须经代理才能上网时，才改成 true。
+use_system_proxy = false
+
+[privacy]
+# 来电人口述的手机号、证件号：默认不打码。理由：遇到紧急情况，坐席没记或者记错时，系统里要留着完整的号码。
+# 文字稿、界面、数据库、管理页都是原文；发给模型和向量接口的文字也是原文。
+# 改成 true：只把发往云端的文字里的号码换成占位符，界面和数据库不变。
+mask_spoken_numbers = false
+# 线路带来的来电号码：默认存完整的（可能要回拨）。通话记录、侧边栏、管理页显示完整号码；
+# 日志和事件留痕里仍然只写前三后四。改成 true：通话记录和界面也只留前三后四。
+mask_caller_number = false
+
+[seat]
+hub_url = "ws://127.0.0.1:8787"   # 中枢地址。坐席电脑和中枢不在同一台机器上时改成中枢的地址
+seat_id = "A-01"
+seat_name = "坐席 A-01"
+engine = "replay"
+samples_dir = "samples"
+
+[line]
+# 线路：电话从哪里来。开源版不带任何线路适配，通讯线路由使用方自己解决并自己负责合规。
+# 写一个适配器（seat/line.py 里的 Line），在这里打开。没有打开时只能在开发面板里回放样例。
+enabled = false
+adapter = ""              # "模块路径:类名"，例如 "my_adapters.softphone:SoftphoneLine"
+audio_device = ""         # 这条线路的录音设备名称里含的几个字（Windows 里看到的名字）
+sample_rate = 16000
+channels = 2              # 2 = 来电人和坐席各占一个声道（推荐）。只有 1 路时分不出是谁说的，三项打分不适用
+asr_profile = ""          # 真电话用哪个识别档位，对应下面 [asr_realtime.profiles] 里的名字
+
+[asr_realtime]
+# 通话中的流式识别。开源版不带任何厂商的识别：写一个识别类（seat/recognizer.py 里的 StreamRecognizer），在 profiles 里指给它。
+key_name = ""             # keys.toml 的 [api_keys] 里的名字。各档位也可以单独写 key_name
+channels = "split"        # split = 左右声道各送一路，按声道定是谁说的；mix = 两个声道混成一路，分不出是谁
+left_role = "来电人"      # 左声道是谁。接新线路时先录一通确认，不同设备不一样
+right_role = "坐席"
+
+# 一个档位的写法（去掉 # 再改）：
+# [asr_realtime.profiles.my_asr]
+# label = "我的实时识别 · 8k"
+# recognizer = "my_adapters.my_asr:MyRecognizer"
+# model = "my-asr-model"                # 只用来在通话记录里注明用的是哪个模型
+# sample_rate = 8000
+# parameters = { }                      # 原样交给识别类
+# 经验：断句的停顿要调短（500 毫秒左右）。默认值往往在 1 秒以上，两个人一问一答会连成一句，话术要等这一句说完才去查。
+
+[embedding]
+# 向量检索：先挑出和来电人的话最接近的几段，模型只看这几段（比带整份话术时模型开口快）。
+# 任何 OpenAI 协议的 /embeddings 接口都行。留空 = 不用向量检索，实时确认带整份话术（话术不长时也够用）。
+base_url = ""
+model = ""
+dimensions = 1024
+key_name = ""
+
+[scripts]
+# 话术原件里的图片放在哪。卡片上的“看原图”从这里取。
+image_dir = "samples/原图"
+
+[retrieval]
+# 第一级：本地检索给话术候选，不调用模型。
+method = "lexical"        # 文字加读音匹配。口语问法（“啥时候开门”）命中差，所以门槛设得高，宁可不弹
+max_candidates = 3
+min_score = 12.0          # 低于这个分数不弹候选。这个门槛和话术的规模有关：12 是给自带的 21 段样例定的，话术多了分数会高，门槛要跟着调高。
+                          # 换了话术要重新看一眼分数（通话详情的“话术候选”事件里有每次的分数）
+stable_partials = 2       # 说话过程中，连续几次结果相同才显示
+
+[realtime]
+# 第二级：模型确认候选、更新诉求卡。
+provider = "recorded"     # recorded = 回放 samples 里写好的应答，不联网（离线演示）；mock = 程序模拟；其余是下面 [providers.*] 里的名字
+context = "candidates"    # candidates = 先用向量检索挑出最接近的几段，模型只看这几段；full_script = 带整份话术。没配向量接口时自动退回带整份话术
+candidates = 10           # 向量检索带几段（另外还会带上词面检索的前 4 段）
+timeout_seconds = 20
+retries = 3               # 连不上、连接半路断了：马上再发几次
+first_byte_seconds = 4    # 发出去这么多秒接口还没开始回应，就当这条连接已经死了，换一条新的重发（只在 candidates 时生效；0 = 不设）
+history_sentences = 8
+# 让模型先抄出原话再给段落：模型从那一段里抄出回答问题的那一句，程序核对这句话确实在那一段里。
+# 核对过的才算“模型确认”，侧边栏把这句话标出来；没抄、抄的话对不上的，只当“相关的段落”给坐席参考。
+require_quote = true
+venue_check = true        # 来电人这句话点了场馆的名、给的段落却是别家场馆的：不算确认，只当相关
+# 场馆没说清时提示坐席先问
+general_venues = ["园区整体"]   # 话术增补里这些标签指的是整体，不算“某一个具体场馆”
+ask_when_unanchored = true   # 模型只认了一家具体场馆、而来电人一个场馆都没提时，程序提示“先确认是不是问这一家”
+
+[postcall]
+# 挂断后：整理稿、诉求、话术核对、工单草稿。结果只进“提请复核”。
+provider = "recorded"     # recorded = 回放 samples 里写好的应答，不联网（离线演示）；mock；其余是下面 [providers.*] 里的名字
+timeout_seconds = 120
+retries = 3               # 连不上时隔 2、5、10 秒再发，最多再发这么多次
+
+[scoring]
+# 挂断后打分。规则在 rules/ 下，是演示用的默认规则，项目、分值和秒数要按自己的质检标准改。
+# 程序和模型只提出，主管在管理页确认后才扣分；还有待确认的项目时不出总分。
+enabled = true
+rules_dir = "rules"
+
+[emotion]
+# 通话中的来电人情绪：侧边栏左边那条色带（蓝 平稳 / 黄 有些着急 / 橙 表达不满 / 红 情绪强烈）加两三个字。
+# 受伤、报警、投诉、找领导这类话另外报给管理页的“主管预警”，不打扰坐席。
+enabled = true
+
+[postcall_asr]
+# 挂断后用整段录音重新识别，出定稿，再和通话中的实时转写逐句对照。开源版不带：写一个 hub/asr.py 里的 FileASR，在下面指给它。
+provider = "none"         # none = 不做；其余是 [asr_providers.*] 里的名字
+timeout_seconds = 120
+wait_recording_seconds = 15   # 挂断后最多等这么久，等坐席代理把录音传上来
+
+# [asr_providers.my_file_asr]
+# adapter = "my_adapters.my_file_asr:MyFileASR"
+# key_name = "my_asr"
+
+# ---- 大模型接口（OpenAI 协议）。key 填在 keys.toml 的 [api_keys] 里，名字对应 key_name ----
+# 写法（去掉 # 再改），然后把上面 [realtime] 和 [postcall] 的 provider 改成这个名字：
+# [providers.my_llm]
+# base_url = "https://api.example.com/v1"
+# model = "my-model"
+# key_name = "my_llm"
+# max_tokens_param = "max_tokens"       # 有的接口叫 max_completion_tokens
+# json_mode = true                      # 接口支持 response_format = json_object 时打开
+# extra_body = { }                      # 原样并进请求体，例如关掉“思考”的开关
+# 经验：实时确认要选“出第一个字快”的模型（只带候选段落时，1 秒左右出字才跟得上对话），并且关掉思考；
+# 挂断后那一步不赶时间，可以用便宜的模型。两步可以配成不同的模型。

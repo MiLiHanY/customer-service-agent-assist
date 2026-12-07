@@ -1,0 +1,6 @@
+# 全部是纯 Python 包。下面是测试时用的版本，更新的版本一般也可以。
+starlette>=1.10
+uvicorn>=0.54
+httpx>=0.28.1
+websockets>=17.4
+pypinyin>=0.55

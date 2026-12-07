@@ -1,0 +1,576 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 辅助 · 坐席侧边栏</title>
+<link rel="stylesheet" href="/static/common.css">
+<style>
+  body { display: flex; min-height: 100vh; }
+  /* 左边：现场是原有的工单系统；开发时放回放控制 */
+  #desk { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; padding: 24px; background: #E3E7EF; }
+  #dev { width: min(460px, 100%); }
+  /* 右边：侧边栏 */
+  #side { flex: 0 0 400px; width: 400px; max-width: 100vw; overflow: hidden; display: flex; background: #fff; border-left: 1px solid #C9D0DA; height: 100vh; position: sticky; top: 0; }
+  /* 左边这条色带就是来电人的情绪：灰 没有信号 / 蓝 平稳 / 黄 有些着急或留意语气 / 橙 表达不满 / 红 情绪强烈。只换颜色，不闪、不响、不弹窗 */
+  #bar { flex: 0 0 8px; background: #CBD2DC; transition: background .8s; }
+  #bar.blue { background: var(--bar-calm); } #bar.yellow { background: #E3B23C; } #bar.orange { background: var(--bar-up); } #bar.red { background: var(--bar-high); }
+  .mood { display: inline-flex; align-items: center; gap: 6px; }
+  .mood i { width: 9px; height: 9px; border-radius: 50%; background: #CBD2DC; transition: background .8s; }
+  .mood.blue i { background: var(--bar-calm); } .mood.yellow i { background: #E3B23C; } .mood.orange i { background: var(--bar-up); } .mood.red i { background: var(--bar-high); }
+  .mood.orange span, .mood.red span { font-weight: 600; color: var(--ink-strong); }
+  .score { border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; }
+  .score .big { font-size: 22px; font-weight: 700; color: var(--ink-strong); line-height: 1.2; }
+  .score .item { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; padding: 2px 0; }
+  .score .item .v { white-space: nowrap; color: var(--ink-strong); }
+  .score .item.na, .score .item.na .v { color: var(--faint); }
+  .score .item.wait .v { color: var(--bar-up); }
+  .score .lost { font-size: 12px; color: var(--muted); padding: 1px 0 1px 10px; }
+  #panel { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 10px 14px 12px; overflow: hidden; }
+  #collapse { width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; color: var(--muted); background: #fff; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+  #status { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; background: var(--soft); border-radius: 8px; font-size: 13px; }
+  #q { width: 100%; }
+  .section-title { display: flex; align-items: baseline; justify-content: space-between; font-size: 13px; }
+  #mid { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 2px; }
+  #mid > * { min-width: 0; flex: 0 0 auto; }
+  #passages { display: flex; flex-direction: column; gap: 8px; }
+  #script-news { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  #script-news .news-item { cursor: pointer; padding: 4px 0; border-top: 1px solid var(--blue-line); }
+  #script-news .old { text-decoration: line-through; opacity: .7; }
+  #script-news .small { white-space: pre-wrap; margin-top: 3px; }
+  #script-news .btn { align-self: flex-start; }
+  .passage { min-width: 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+  .passage.confirmed { border-color: var(--blue-line); background: #FBFCFF; }
+  /* 答案卡：边框加重；原话那一句字大一号、底色标出来，余光就能看到 */
+  .passage.answer { border: 2px solid var(--blue); background: #fff; }
+  .passage .quote { margin-top: 5px; padding: 6px 9px; background: #FFF4C2; border-left: 3px solid #E0A800; border-radius: 4px; font-size: 15px; font-weight: 600; color: var(--ink-strong); white-space: pre-wrap; }
+  .passage .body mark { background: #FFF4C2; color: inherit; }
+  .passage .quote.from-image { background: #FFF9E3; border-left-style: dashed; font-weight: 500; }
+  .passage .quote .quote-warn { display: block; font-size: 12px; font-weight: 400; color: #8A6400; }
+  .passage:not(.answer) .quote { font-size: 13px; font-weight: 400; }
+  .passage.compact:not(.open) .quote, .passage.compact:not(.open) .tags { display: none; }
+  .chip.solid { background: var(--blue); color: #fff; }
+  .note.grey { background: #EDF0F4; color: var(--ink); }
+  #passages .group { margin: 4px 2px 0; }
+  #passages .group-toggle { align-self: flex-start; border: 0; background: none; color: var(--blue-ink); cursor: pointer; padding: 4px 2px; }
+  .passage .top { min-width: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .passage .title-text { font-weight: 600; color: var(--ink-strong); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .passage .top .chip { margin-left: auto; }
+  .passage .body { margin-top: 2px; white-space: pre-wrap; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+  .passage.open .body { display: block; }
+  .passage .from { margin-top: 4px; }
+  .passage .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .passage .tags .chip { font-weight: 400; }
+  .passage .inner { margin-top: 6px; padding: 5px 8px; font-size: 12.5px; }
+  .passage.compact:not(.open) .inner { display: none; }
+  /* 只有最新的一张展开三行，旧的收成一行标题，点一下再看 */
+  .passage.compact:not(.open) .body, .passage.compact:not(.open) .from { display: none; }
+  /* 只有一行的段落：展开时标题和正文是同一句话，就不重复显示标题 */
+  .passage.single:not(.compact) .title-text, .passage.single.open .title-text { display: none; }
+  #card-box { padding: 8px 12px; background: var(--soft); border-radius: 8px; }
+  #points { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; margin-top: 4px; }
+  #points span { display: inline-flex; align-items: center; gap: 5px; }
+  #transcript { flex: 0 0 27vh; min-height: 110px; overflow-y: auto; display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 4px 8px; align-content: start; font-size: 13.5px; }
+  #transcript .partial { color: var(--faint); }
+  #post { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  #foot { font-size: 12px; color: var(--faint); }
+  /* 收起：只留一条窄边 */
+  body.collapsed #side { flex-basis: 78px; width: 78px; }
+  body.collapsed #panel > :not(#head):not(#mini) { display: none; }
+  body.collapsed #head > :not(#collapse) { display: none; }
+  body.collapsed #collapse svg { transform: rotate(180deg); }
+  #mini { display: none; flex-direction: column; align-items: center; gap: 14px; font-size: 12px; color: var(--muted); text-align: center; }
+  #mini b { display: block; font-size: 15px; color: var(--ink-strong); }
+  body.collapsed #mini { display: flex; }
+  @media (max-width: 760px) { #desk { display: none; } #side { flex: 1 1 auto; width: auto; border-left: 0; } }
+  /* 现场入口（/seat）只有侧边栏；开发面板在 /seat?dev=1 */
+  body.bar-only #desk { display: none; }
+  body.bar-only #side { flex: 1 1 auto; width: auto; border-left: 0; }
+  #line-actions { gap: 8px; margin-top: 4px; }
+  #line-actions .btn { flex: 1; }
+  #foot { display: flex; justify-content: space-between; gap: 8px; }
+</style>
+</head>
+<body>
+<div id="desk">
+  <div id="dev" class="card pad stack">
+    <div class="row between"><span class="strong" style="font-size:16px">开发面板</span><span class="chip grey">现场没有这一块，这里是坐席原有的业务系统</span></div>
+    <div id="dev-status" class="small muted">正在连接中枢 …</div>
+    <div class="strong small" style="margin-top:6px">回放一通样例（按样例里写好的时间点出字）</div>
+    <div id="samples" class="row wrap"></div>
+    <label class="row small">识别 <select id="engine" style="flex:1;min-width:0"></select></label>
+    <div class="row wrap small">
+      <label class="row">倍速 <select id="speed"><option value="1">1（真实速度）</option><option value="4">4</option><option value="10">10</option></select></label>
+      <button id="stop" class="btn plain small" type="button">停止</button>
+      <a href="/admin" target="_blank">打开管理页面</a>
+    </div>
+    <audio id="audio" class="hidden" controls preload="none" style="width:100%"></audio>
+    <div id="line-dev" class="stack hidden" style="gap:8px;margin-top:6px">
+      <div class="strong small">线路</div>
+      <div id="line-status" class="small muted">—</div>
+      <div class="row wrap small"><button id="dev-answer" class="btn small" type="button" disabled>接听</button><button id="dev-hangup" class="btn plain small" type="button" disabled>挂断</button>
+        <span class="faint">线路适配器支持时才有用（seat/line.py）。</span></div>
+    </div>
+    <div id="notice" class="note orange hidden"></div>
+    <div class="small faint">“录制回放”不联网：文字、时间点和模型的应答都是样例里写好的，用来看整个流程。配了实时识别档位以后，“识别”里会多出来：选它，回放就变成把同名的 WAV 录音按真实速度送去识别，和真电话走同一条路。真电话接通后会自动开始，不用点这里的按钮。</div>
+  </div>
+</div>
+
+<div id="side">
+  <div id="bar"></div>
+  <div id="panel">
+    <div id="head" class="row between">
+      <div class="row"><span class="strong" style="font-size:15px">AI 辅助</span><span id="mode" class="pill">只听不说</span></div>
+      <button id="collapse" type="button" aria-label="收起或展开侧边栏"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button>
+    </div>
+    <div id="mini"><div>通话<b id="mini-clock">—</b></div><div>情绪<b id="mini-mood">—</b></div><div>话术<b id="mini-passages">0</b></div><div>复核<b id="mini-reviews">—</b></div></div>
+
+    <div id="status">
+      <div class="row between"><span class="muted small">通话</span><span id="clock">待机</span></div>
+      <div class="row between"><span class="muted small">来电人</span><span id="mood" class="mood small"><i></i><span>—</span></span></div>
+      <div class="row between"><span class="muted small">话术</span><span id="script-info" class="small">—</span></div>
+      <div id="today-row" class="row between hidden"><span class="muted small">今天</span><span id="today" class="small">—</span></div>
+      <div id="line-row" class="row between hidden"><span class="muted small">线路</span><span id="line" class="small">—</span></div>
+      <div id="line-actions" class="row hidden"><button id="line-answer" class="btn small" type="button">接听</button><button id="line-hangup" class="btn plain small" type="button">挂断</button></div>
+    </div>
+    <div id="side-notice" class="note orange hidden"></div>
+    <div id="script-news" class="note blue hidden"></div>
+
+    <input id="q" type="text" placeholder="搜话术：输入两个字就查" autocomplete="off" aria-label="搜索话术">
+
+    <div id="mid">
+    <div id="post" class="hidden stack"></div>
+    <div class="section-title"><span id="passages-title" class="strong">话术原文</span><button id="passages-new" class="chip blue hidden" type="button" style="cursor:pointer;border:0"></button><span id="passages-note" class="muted small"></span></div>
+    <div id="clarify" class="note blue hidden"></div>
+    <div id="no-direct" class="note grey hidden">话术里没有找到这个问题的直接答案。下面只是相关的内容，不要照着念。</div>
+    <div id="passages"><div id="passages-empty" class="small faint">来电人问到话术里有的内容时，对应的原文会出现在这里。</div></div>
+
+    <div id="card-wrap" class="hidden">
+      <div class="section-title"><span class="strong">来电诉求</span><span id="card-type" class="chip blue"></span></div>
+      <div id="card-box"><div id="card-need" class="strong"></div><div id="points"></div></div>
+    </div>
+
+    </div>
+
+    <div class="section-title"><span class="strong">实时转写</span><span class="muted small">机器识别，有错字</span></div>
+    <div id="transcript"></div>
+    <div id="foot"><span>AI 只显示提示，不代替坐席说话</span><a id="dev-link" class="hidden" href="/seat?dev=1" target="_blank">开发面板</a></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+// /seat 是现场入口，只有侧边栏；/seat?dev=1 多一块开发面板（回放样例、看线路的细节）
+const DEV = new URLSearchParams(location.search).has('dev');
+document.body.classList.toggle('bar-only', !DEV);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const mmss = (t) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+const seat = new URLSearchParams(location.search).get('seat') || '';
+const SOURCE = { recorded: '录制回放', mock: '程序模拟' };
+
+let ws = null;
+let call = null;            // {id, name, speed, startedAt（本机时刻，毫秒）, ended, duration}
+const rows = new Map();     // utt_id → {role 单元格, 文字单元格}
+let passages = [];          // 最新的在最前：{id, title, text, section, confirmed, simulated, open, quote, utt}
+let focus = { utt: '', ids: [] };   // 现在这个问题的答案：哪一句话引出来的、是哪几张卡。只有这几张摆在最显眼的地方
+let showOlder = false;      // “之前给过的”展开了没有
+let latestUtt = '';         // 最近一次给话术是因为哪一句话（说话过程中出的候选也算）
+let searching = '';
+
+function connect() {
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/seat-ui?seat=${encodeURIComponent(seat)}`);
+  ws.onmessage = (ev) => handle(JSON.parse(ev.data));
+  ws.onclose = () => { $('dev-status').textContent = '和中枢的连接断了，正在重连 …'; setTimeout(connect, 1500); };
+}
+const send = (msg) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); };
+
+function handle(m) {
+  switch (m.type) {
+    case 'hello': onHello(m); break;
+    case 'agent': agentOnline = m.online; if (!m.online) renderLine(null); renderDev(); break;
+    case 'line': renderLine(m); break;
+    case 'notice': showNotice(m.text); break;
+    case 'call_start': startCall(m); break;
+    case 'partial': case 'final': if (call && m.call_id === call.id) putLine(m, m.type === 'partial'); break;
+    case 'role_fix': if (rows.has(m.utt_id)) setRole(rows.get(m.utt_id).role, m.role); break;
+    case 'candidates': if (call && m.call_id === call.id) {
+      // 说完一句以后来的（不是说话过程中的）：这是一个新问题了，上一个问题的答案退到“之前给过的”里
+      if (m.when === 'final' && m.utt_id !== focus.utt) setFocus(m.utt_id, []);
+      if (m.no_direct) showNoDirect(true);
+      addPassages(m.items, false, '', m.utt_id);
+    } break;
+    case 'confirm': if (call && m.call_id === call.id) { showClarify(''); showNoDirect(false); setFocus(m.utt_id, m.items.map((x) => x.id)); addPassages(m.items, true, m.simulated, m.utt_id); } break;
+    case 'clarify': if (call && m.call_id === call.id) { showClarify(m.text); showNoDirect(false); setFocus(m.utt_id, []); addPassages(m.items, false, '', m.utt_id); } break;
+    case 'card': if (call && m.call_id === call.id) renderCard(m.card); break;
+    case 'emotion': if (call && m.call_id === call.id) setMood(m); break;
+    case 'score': renderToday(m.today); if (call && m.call_id === call.id) renderScore(m.score); break;
+    case 'call_end': if (call && m.call_id === call.id) { call.ended = true; call.duration = m.duration; tick(); setMood(null, '已挂断'); renderNews(); } break;
+    case 'postcall_progress': if (call && m.call_id === call.id) renderProgress(m.stage); break;
+    case 'postcall': if (call && m.call_id === call.id) renderPost(m); break;
+    case 'ticket': if (call && m.call_id === call.id) renderTicket(m.ticket); break;
+    case 'script_update': showScript(m.script); break;
+    case 'search_result': if (m.q === searching) renderSearch(m.items); break;
+  }
+}
+
+// ---- 开发面板 ----
+let hello = null, agentOnline = false;
+function onHello(m) {
+  hello = m; agentOnline = m.agent_online;
+  $('dev-link').classList.toggle('hidden', DEV || !m.dev_tools);
+  tellShell({ type: 'ready' });
+  showScript(m.script);
+  const box = $('samples'); box.textContent = '';
+  for (const name of m.samples) {
+    const b = el('button', 'btn small', '回放 ' + name); b.type = 'button';
+    b.onclick = () => { showNotice(''); const engine = $('engine').value;
+      send({ type: 'dev_start_replay', name, engine, speed: engine === 'recorded' ? Number($('speed').value) : 1 }); };
+    box.appendChild(b);
+  }
+  const keep = $('engine').value; $('engine').textContent = '';
+  for (const p of m.asr_profiles || []) { const o = el('option', '', p.label); o.value = p.id; $('engine').append(o); }
+  if (keep) $('engine').value = keep;
+  $('engine').onchange = () => { $('speed').disabled = $('engine').value !== 'recorded'; };
+  $('engine').onchange();
+  renderDev(); renderLine(m.line || null);
+  if (m.call) { startCall(m.call, true); for (const u of m.call.utterances) putLine(u, false);
+    for (const c of m.call.candidates) addPassages([c], false, '');
+    for (const c of m.call.confirmed) addPassages([c], true, '');
+    setFocus('', m.call.top ? [m.call.top] : []); renderPassages();
+    renderCard(m.call.card); if (m.call.emotion) setMood(m.call.emotion); }
+  renderToday(m.today);
+}
+function renderDev() {
+  if (!hello) return;
+  const p = hello.providers;
+  const name = (x) => SOURCE[x.simulated] || `${x.name}（${x.model || ''}${x.key_set === false ? '，还没填 key' : ''}）`;
+  $('dev-status').textContent = `坐席代理${agentOnline ? '在线' : '没有连接'} · 实时模型：${name(p.realtime)} · 挂断后模型：${name(p.postcall)}`;
+}
+// ---- 线路状态（坐席代理里的线路适配器报上来的，见 seat/line.py）----
+const RINGING = ['incoming', 'outgoing', 'ringback'], TALKING = ['connected'];
+function renderLine(b) {
+  $('line-row').classList.toggle('hidden', !b); $('line-dev').classList.toggle('hidden', !b);
+  if (!b) { $('line-actions').classList.add('hidden'); return; }
+  const who = b.number ? ' ' + b.number : '';
+  const line = !b.link ? '没连上线路'
+    : b.state === 'incoming' ? '来电' + who : b.state === 'outgoing' ? '呼出中' + who : b.state === 'ringback' ? '对方振铃' + who
+    : TALKING.includes(b.state) ? (b.direction === 'out' ? '呼出通话中' : '呼入通话中') + who : '空闲';
+  $('line').textContent = line; $('line').className = 'small' + (b.state === 'incoming' ? ' strong' : '');
+  $('line-status').textContent = !b.link ? '线路适配器没有连上线路。原因看坐席代理的日志（data/logs/seat.log）。'
+    : `已连接${b.device ? ' · ' + b.device : ''} · ${line}`;
+  $('dev-answer').disabled = b.state !== 'incoming';
+  $('dev-hangup').disabled = !(RINGING.includes(b.state) || TALKING.includes(b.state));
+  // 侧边栏里的接听、挂断：有的线路设备上没有按键，坐席靠这两个按钮。只在用得上的时候出现
+  const ringing = b.state === 'incoming', busy = RINGING.includes(b.state) || TALKING.includes(b.state);
+  $('line-actions').classList.toggle('hidden', !(b.link && busy));
+  $('line-answer').classList.toggle('hidden', !ringing);
+  const lineState = ringing ? 'incoming' : TALKING.includes(b.state) ? 'talking' : 'idle';
+  if (lineState !== renderLine.last) { renderLine.last = lineState; tellShell({ type: 'line', state: lineState }); }
+}
+$('dev-answer').onclick = $('line-answer').onclick = () => send({ type: 'line_answer' });
+$('dev-hangup').onclick = $('line-hangup').onclick = () => send({ type: 'line_hangup' });
+
+function showNotice(text) {
+  for (const id of ['notice', 'side-notice']) { $(id).textContent = text; $(id).classList.toggle('hidden', !text); }
+  clearTimeout(showNotice.timer);          // 侧边栏里的提示 20 秒后自己收起，不一直占着地方
+  if (text) showNotice.timer = setTimeout(() => $('side-notice').classList.add('hidden'), 20000);
+}
+$('stop').onclick = () => { send({ type: 'dev_stop' }); $('audio').pause(); };
+
+// ---- 通话 ----
+function startCall(m, resumed) {
+  call = { id: m.call_id, name: m.name, speed: m.speed || 1, startedAt: Date.now() - (m.t || 0) * 1000 / (m.speed || 1), ended: false, duration: 0 };
+  renderNews();
+  // 新来一通电话：把搜索框清掉。上一通留下的搜索词不清的话，这一通的话术会一直被搜索结果挡着不显示
+  // （遇到过：搜索框里留着字，模型确认了正确的段落，侧边栏却是空的）。
+  if (!resumed) { $('q').value = ''; searching = ''; }
+  unseen = 0; showUnseen(); showClarify(''); setMood(null, '还没开口');
+  rows.clear(); passages = []; focus = { utt: '', ids: [] }; showOlder = false; latestUtt = ''; showNoDirect(false); $('transcript').textContent = ''; renderPassages(); renderCard(null);
+  $('post').classList.add('hidden'); $('post').textContent = ''; $('mini-reviews').textContent = '—';
+  if (m.source === 'replay' && !resumed && DEV) {      // 回放时把录音放出来，方便对着听（只在开发面板里放）
+    // samples 里有和样例同名的 mp3 才放。自带的演示样例只有文字、没有录音，这时把播放条收起来
+    const a = $('audio'), has = ((hello && hello.sample_audio) || []).includes(m.name);
+    a.classList.toggle('hidden', !has); a.removeAttribute('src');
+    if (has) {
+      a.src = '/dev/audio/' + encodeURIComponent(m.name) + '.mp3'; a.playbackRate = Math.min(call.speed, 16);
+      a.play().catch(() => showNotice('浏览器没有允许自动播放声音，点一下上面的播放键即可（文字不受影响）。'));
+    }
+  }
+  tick();
+}
+function callTime() { return call ? (call.ended ? call.duration : (Date.now() - call.startedAt) / 1000 * call.speed) : 0; }
+function tick() {
+  if (!call) { $('clock').textContent = '待机'; $('mode').textContent = '只听不说'; $('mini-clock').textContent = '—'; return; }
+  const t = mmss(callTime());
+  $('clock').textContent = (call.ended ? '已挂断 ' : '通话中 ') + t;
+  $('mode').textContent = call.ended ? '已挂断' : '只听不说';
+  $('mini-clock').textContent = t;
+}
+setInterval(tick, 500);
+
+// ---- 实时转写 ----
+function setRole(cell, role) {
+  cell.textContent = role || '…';
+  cell.className = role === '坐席' ? 'role-agent' : role === '来电人' ? 'role-caller' : 'role-unknown';
+}
+function putLine(m, partial) {
+  let r = rows.get(m.utt_id);
+  const box = $('transcript');
+  const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  if (!r) { r = { role: el('span'), text: el('span'), start: null }; rows.set(m.utt_id, r); box.append(r.role, r.text); }
+  if (typeof m.start === 'number' && m.start !== r.start) { r.start = m.start; placeLine(r); }
+  if (m.role || !partial) setRole(r.role, m.role); else if (!r.role.textContent) setRole(r.role, '');
+  r.text.textContent = m.text; r.text.className = partial ? 'partial' : '';
+  if (stick) box.scrollTop = box.scrollHeight;
+}
+// 按开口的时间排，不按出字的先后排。两条声道各出各的字：后开口的短句常常先出来，
+// 一条声道晚连上时，先说的话甚至会晚到好几秒。不知道开口时间的行留在原地不动。
+function placeLine(r) {
+  const box = $('transcript');
+  let next = null;
+  for (const o of rows.values()) {
+    if (o !== r && o.start !== null && o.start > r.start && (next === null || o.start < next.start)) next = o;
+  }
+  if (next) { if (r.text.nextSibling !== next.role) { box.insertBefore(r.role, next.role); box.insertBefore(r.text, next.role); } }
+  else if (box.lastChild !== r.text) box.append(r.role, r.text);
+}
+
+// ---- 话术原文 ----
+// 来电人没说清是哪个场馆时，提示坐席先问一句。只是一行字，不弹窗；模型确认了下一段话术，或者过 40 秒，自己消失
+function showClarify(text) {
+  const b = $('clarify'); b.textContent = text ? '建议先问：' + text : ''; b.classList.toggle('hidden', !text);
+  clearTimeout(showClarify.timer); if (text) showClarify.timer = setTimeout(() => b.classList.add('hidden'), 40000);
+}
+function showNoDirect(on) {
+  const b = $('no-direct'); b.classList.toggle('hidden', !on);
+  clearTimeout(showNoDirect.timer); if (on) showNoDirect.timer = setTimeout(() => b.classList.add('hidden'), 40000);
+}
+function setFocus(utt, ids) { focus = { utt: utt || '', ids: ids || [] }; }
+function addPassages(items, confirmed, simulated, utt) {
+  for (const it of [...items].reverse()) {
+    const old = passages.find((p) => p.id === it.id);
+    if (old) {
+      passages = passages.filter((p) => p !== old); old.confirmed = old.confirmed || confirmed; if (confirmed) old.simulated = simulated;
+      if (it.quote) old.quote = it.quote; if (utt) old.utt = utt; passages.unshift(old);
+    } else passages.unshift({ ...it, confirmed, simulated, open: false, utt: utt || '' });
+  }
+  if (utt) latestUtt = utt;
+  if (!searching) { renderPassages(); return; }
+  // 坐席正在看搜索结果：不把它换掉，只在标题旁边提示来了新的话术，点一下就回去看
+  unseen += items.length; showUnseen();
+}
+let unseen = 0;
+function showUnseen() {
+  const b = $('passages-new'); b.classList.toggle('hidden', !(unseen && searching));
+  b.textContent = `来了 ${unseen} 段话术，点这里看`;
+}
+// 一张卡。kind：answer 现在这个问题的答案（摆在最上面，展开，原话标出来）/ related 相关但没有确认 / older 之前给过的 / search 搜索结果
+function passageNode(p, from, compact, kind) {
+  const single = !p.text.includes('\n');
+  const node = el('div', 'passage clickable' + (p.confirmed ? ' confirmed' : '') + (kind === 'answer' ? ' answer' : '') + (p.open ? ' open' : '') + (compact ? ' compact' : '') + (single ? ' single' : '')); node.tabIndex = 0;
+  const top = el('div', 'top'); top.append(el('span', 'title-text', p.title));
+  if (from !== 'search') top.append(el('span', 'chip ' + (kind === 'answer' ? 'solid' : p.confirmed ? 'blue' : 'grey'), kind === 'answer' ? '答案' : p.confirmed ? '之前确认过' : '相关，未确认'));
+  const fromLine = el('div', 'from small muted', (p.from_image ? `出处：话术原件里的图 ${p.from_image}` : `出处：话术${p.section ? ' · ' + p.section : ''} · 第 ${p.id} 段`)
+    + (p.confirmed && SOURCE[p.simulated] ? ' · ' + SOURCE[p.simulated] : ''));
+  // 场馆标在最显眼的地方：同样是“儿童票”，两个场馆的规定不一样，坐席要一眼看出这段说的是哪里
+  const tags = el('div', 'tags');
+  for (const v of p.venues || []) tags.append(el('span', 'chip blue', v));
+  if (p.expired) { const c = el('span', 'chip orange', '可能已过期'); c.title = p.when || ''; tags.append(c); }
+  for (const im of p.images || []) {
+    const a = el('a', 'chip grey', `看原图 ${im.n}${im.kind ? '（' + im.kind + '）' : ''}`); a.href = im.url; a.target = '_blank'; a.rel = 'noopener';
+    a.onclick = (e) => e.stopPropagation(); tags.append(a);
+  }
+  node.append(top);
+  // 重点：模型从这一段里抄出来、程序核对过确实在原文里的那一句。坐席先看这一句，要核对再看下面的全文
+  if (p.quote && p.confirmed && from !== 'search') {
+    const q = el('div', 'quote' + (p.quote_from ? ' from-image' : ''), p.quote);
+    // 图片里的字是机器从图上认的，表格里错一格就是错一个价钱：提醒对照原图，不当成定论
+    if (p.quote_from) q.prepend(el('span', 'quote-warn', p.quote_from === 'unclear' ? '图上这里有看不清的字，请看原图：' : '图里的这一行，数字请对照原图：'));
+    node.append(q);
+  }
+  if (tags.childNodes.length) node.append(tags);
+  const body = el('div', 'body'), full = single ? p.text : p.text.slice(p.text.indexOf('\n') + 1);
+  const at = p.quote && !p.quote.includes(' …… ') ? full.indexOf(p.quote) : -1;
+  if (at >= 0) body.append(full.slice(0, at), el('mark', '', p.quote), full.slice(at + p.quote.length)); else body.textContent = full;
+  node.append(body);
+  if (p.internal) node.append(el('div', 'inner note red', '仅内部，不要对来电人说：' + (p.internal.length > 70 ? p.internal.slice(0, 70) + '…' : p.internal)));
+  node.append(fromLine);
+  const toggle = () => { p.open = !p.open; node.classList.toggle('open', p.open); if (p.open) send({ type: 'open_passage', id: p.id, from }); };
+  node.onclick = toggle; node.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } };
+  return node;
+}
+// 卡片多了以后坐席不知道该看哪张。所以分三层：
+//   答案      现在这个问题、模型确认过的一两张，摆在最上面，原话标出来；
+//   相关      和现在这个问题沾边、但没有确认的，收成一行标题，最多三张；
+//   之前给过的 前面的问题用过的，默认收起来，点一下才展开。
+function renderPassages() {
+  const box = $('passages'); box.textContent = '';
+  $('passages-title').textContent = '话术原文';
+  const answers = focus.ids.map((id) => passages.find((p) => p.id === id && p.confirmed)).filter(Boolean);
+  const rest = passages.filter((p) => !answers.includes(p));
+  const related = rest.filter((p) => !p.confirmed && (!p.utt || p.utt === latestUtt || p.utt === focus.utt)).slice(0, 3);
+  const older = rest.filter((p) => !related.includes(p));
+  $('passages-note').textContent = passages.length ? [answers.length ? `答案 ${answers.length}` : '', related.length ? `相关 ${related.length}` : '', older.length ? `之前 ${older.length}` : ''].filter(Boolean).join(' · ') : '';
+  $('mini-passages').textContent = passages.length;
+  if (!passages.length) { box.append(el('div', 'small faint', '来电人问到话术里有的内容时，对应的原文会出现在这里。')); return; }
+  answers.forEach((p, i) => box.append(passageNode(p, 'confirm', false, 'answer')));
+  if (related.length) {
+    box.append(el('div', 'group small muted', answers.length ? '相关的段落（没有确认，供参考）' : '相关的段落（没有确认，供参考，不要直接照着念）'));
+    related.forEach((p) => box.append(passageNode(p, 'candidate', true, 'related')));
+  }
+  if (older.length) {
+    const more = el('button', 'group-toggle small', showOlder ? `收起之前给过的 ${older.length} 段` : `之前给过的 ${older.length} 段`); more.type = 'button';
+    more.onclick = () => { showOlder = !showOlder; renderPassages(); };
+    box.append(more);
+    if (showOlder) older.forEach((p) => box.append(passageNode(p, p.confirmed ? 'confirm' : 'candidate', true, 'older')));
+  }
+}
+
+// ---- 手动搜索 ----
+let searchTimer = null;
+$('q').oninput = () => {
+  searching = $('q').value.trim();
+  clearTimeout(searchTimer);
+  if (!searching) { unseen = 0; showUnseen(); renderPassages(); return; }
+  searchTimer = setTimeout(() => send({ type: 'search', q: searching }), 150);
+};
+$('passages-new').onclick = () => { $('q').value = ''; searching = ''; unseen = 0; showUnseen(); renderPassages(); };
+function renderSearch(items) {
+  const box = $('passages'); box.textContent = '';
+  $('passages-title').textContent = '搜索结果'; $('passages-note').textContent = `“${searching}” ${items.length} 段`;
+  if (!items.length) { box.append(el('div', 'small faint', '话术里没有找到。')); return; }
+  items.forEach((it, i) => box.append(passageNode({ ...it, open: false }, 'search', i > 2)));
+}
+
+// ---- 来电诉求 ----
+function renderCard(card) {
+  const has = card && card['诉求'];
+  $('card-wrap').classList.toggle('hidden', !has);
+  if (!has) return;
+  $('card-need').textContent = card['诉求']; $('card-type').textContent = card['类型'] || '';
+  $('card-type').classList.toggle('hidden', !card['类型']);
+  const pts = $('points'); pts.textContent = '';
+  for (const p of card['要点'] || []) {
+    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    icon.setAttribute('width', '16'); icon.setAttribute('height', '16'); icon.setAttribute('viewBox', '0 0 16 16'); icon.setAttribute('fill', 'none');
+    icon.setAttribute('stroke', '#1F5FBF'); icon.setAttribute('stroke-width', '2'); icon.setAttribute('stroke-linecap', 'round'); icon.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('d', 'M3 8.5l3.2 3.2L13 5'); icon.append(path);
+    const item = el('span'); item.append(icon, p); pts.append(item);
+  }
+}
+
+// ---- 挂断后 ----
+function renderProgress(stage) {
+  const box = $('post'); box.textContent = ''; box.classList.remove('hidden');
+  box.append(el('div', 'strong', '挂断后整理'), el('div', 'small muted', '正在' + stage + ' …'));
+  $('mid').scrollTop = 0;
+}
+function renderPost(m) {
+  const box = $('post'); box.textContent = ''; box.classList.remove('hidden');
+  const s = m.summary || {};
+  const head = el('div', 'row between'); head.append(el('span', 'strong', '挂断后整理'));
+  if (SOURCE[s.simulated]) head.append(el('span', 'chip grey', SOURCE[s.simulated]));
+  box.append(head);
+  if (s['错误']) box.append(el('div', 'note orange', '模型没有给出结果：' + s['错误']));
+  if (s['来电诉求']) box.append(el('div', '', s['来电诉求']));
+  if (s['复述稿']) box.append(el('div', 'small muted', '复述：' + s['复述稿']));
+  if (s['需要主管关注'] && s['关注原因']) box.append(el('div', 'note orange', '已提请主管复核：' + s['关注原因']));
+  box.append(el('a', 'small hidden')); box.lastChild.id = 'ticket-line'; box.lastChild.target = '_blank';
+  renderTicket(m.ticket);
+  const link = el('a', 'small', `提请复核 ${m.reviews} 条，在管理页面查看`); link.href = '/admin#/call/' + m.call_id; link.target = '_blank';
+  box.append(link);
+  box.append(el('div', 'score hidden')); box.lastChild.id = 'score';
+  $('mini-reviews').textContent = m.reviews;
+  renderScore(m.score); renderToday(m.today);
+  $('mid').scrollTop = 0;
+}
+
+// ---- 话术更新了 ----
+// 主管发布了新版话术：不通话的时候，在状态下面给一条“这次改了哪几处”，点一条看新旧原文；点“知道了”收起（记在这台电脑上，同一版不再提）。
+// 通话中不显示（不占注意力），挂断后再出来。
+let scriptNews = null;
+const seenNews = () => { try { return +localStorage.getItem('script-news-seen') || 0; } catch (e) { return 0; } };
+function showScript(sc) {
+  $('script-info').textContent = sc.version ? `第 ${sc.version} 版 · 现行 ${sc.active} 段` : '还没有话术';
+  scriptNews = sc.news || null; renderNews();
+}
+function renderNews() {
+  const box = $('script-news'), n = scriptNews; box.textContent = '';
+  const hide = !n || n.version <= seenNews() || (call && !call.ended);
+  box.classList.toggle('hidden', hide); if (hide) return;
+  const head = el('div', 'row between'); head.append(el('span', 'strong', `话术更新了 ${n.changes.length} 处`), el('span', 'small', `第 ${n.version} 版 · ${(n.published_at || '').replace('T', ' ').slice(5, 16)}`));
+  box.append(head);
+  for (const c of n.changes) {
+    const row = el('div', 'news-item'); row.tabIndex = 0;
+    const nums = (c.numbers_changed || []).filter((x) => x.old && x.new).map((x) => `${x.old} → ${x.new}`).join('，');
+    row.append(el('div', '', `${c.kind_name}：${c.title}` + (nums ? `（${nums}）` : '')));
+    const more = el('div', 'small hidden');
+    if (c.kind === 'changed') more.append(el('div', 'old', '原来：' + c.old_text), el('div', '', '现在：' + c.new_text));
+    else more.append(el('div', c.kind === 'removed' ? 'old' : '', (c.kind === 'removed' ? '已作废：' : '') + (c.new_text || c.old_text)));
+    row.append(more);
+    const toggle = () => more.classList.toggle('hidden');
+    row.onclick = toggle; row.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } };
+    box.append(row);
+  }
+  if (n.trivial) box.append(el('div', 'small', `另有 ${n.trivial} 处只改了标点。`));
+  const ok = el('button', 'btn small', '知道了'); ok.type = 'button';
+  ok.onclick = () => { try { localStorage.setItem('script-news-seen', String(n.version)); } catch (e) { /* 记不住就算了，下次还会提示 */ } scriptNews = null; renderNews(); };
+  box.append(ok);
+}
+
+// 这通电话留了工单：只说一句“第几号、现在什么状态”，内容在管理页看和改。主管改了状态，这一行跟着变
+function renderTicket(t) {
+  const a = $('ticket-line'); if (!a) return;
+  a.classList.toggle('hidden', !t); if (!t) return;
+  a.textContent = `工单 ${t.id} 号 · ${t.status_name}${t.status === 'draft' ? '（模型起草，等人核对）' : ''}，在管理页面查看`;
+  a.href = '/admin#/ticket/' + t.id;
+}
+
+// ---- 情绪、评分 ----
+// 情绪只给颜色和两三个字，放在余光里：左边的色带、“来电人”那一行、收起时的小字。为什么变的不在这里显示（管理页的通话回放里有）。
+function setMood(e, idle) {
+  const color = e && e.color && e.level != null ? e.color : '', label = e && e.level != null ? e.label : (idle || '—');
+  $('bar').className = color;
+  $('mood').className = 'mood small ' + color; $('mood').lastChild.textContent = label;
+  $('mini-mood').textContent = e && e.level != null ? label : '—';
+}
+// 坐席看自己的分：已经确认的扣分和原因都看得到；还在等主管复核的只显示“待复核”，不显示拟扣多少（主管没确认就不算数）。
+function renderScore(sc) {
+  const box = $('score'); if (!box) return;
+  box.textContent = ''; box.classList.toggle('hidden', !sc || sc.state === 'none');
+  if (!sc || sc.state === 'none') return;
+  const head = el('div', 'row between'); head.append(el('span', 'strong', '本通评分'), el('span', 'chip grey', sc.counted ? '演示规则' : sc.drill ? '演练，不计入成绩' : '回放，不计入成绩'));
+  box.append(head);
+  if (sc.state === 'settled') { const big = el('div', 'big', sc.percent + ' 分'); big.append(el('span', 'small muted', `　${sc.got} / ${sc.of}`)); box.append(big); }
+  else box.append(el('div', '', `已评 ${sc.got} / ${sc.of}` + (sc.pending ? ` · ${sc.pending} 项等主管复核` : '') + (sc.missing ? ` · ${sc.missing} 项资料不足` : '')),
+    el('div', 'small muted', '全部复核完才出总分。'));
+  for (const r of sc.rows) {
+    const row = el('div', 'item' + (r.status === 'na' ? ' na' : r.status === 'done' ? '' : ' wait'));
+    row.append(el('span', '', r.name), el('span', 'v', r.status === 'done' ? `${r.score} / ${r.applicable}` : r.status === 'pending' ? '待复核' : r.status === 'na' ? '不适用' : '资料不足'));
+    if (r.why) row.title = r.why;
+    box.append(row);
+    for (const d of r.deductions) box.append(el('div', 'lost', `−${d.points}　${d.time ? d.time + ' ' : ''}${d.title}`));
+  }
+}
+function renderToday(t) {
+  $('today-row').classList.toggle('hidden', !t);
+  if (!t) return;
+  $('today').textContent = !t.business ? '还没有计分的通话' : (t.settled ? `已结 ${t.settled} 通 · 平均 ${t.average} 分` : '还没有结清的') + (t.pending ? ` · ${t.pending} 通待复核` : '') + (t.missing ? ` · ${t.missing} 通资料不足` : '');
+  $('today').title = t.top && t.top.length ? '被确认扣分最多的：' + t.top.map((x) => `${x.name}（${x.calls} 通，共 ${x.points} 分）`).join('、') : '';
+}
+
+// ---- 停靠外壳 ----
+// 页面在外壳（嵌系统网页组件的小程序）里打开时，window.chrome.webview 存在。约定（外壳那一头在 外壳/src/Browser.cs）：
+//   页面 → 外壳  {type:'ready'}  {type:'collapsed', value}  {type:'line', state:'idle'|'incoming'|'talking'}
+//   外壳 → 页面  {type:'set_collapsed', value}
+// 在普通浏览器里这些都不存在，tellShell 什么也不做。
+const shell = window.chrome && window.chrome.webview ? window.chrome.webview : null;
+function tellShell(m) { if (shell) { try { shell.postMessage(m); } catch (e) { /* 外壳不在了，不影响页面 */ } } }
+function setCollapsed(v) { document.body.classList.toggle('collapsed', v); tellShell({ type: 'collapsed', value: v }); }
+if (shell) shell.addEventListener('message', (e) => { const m = e.data || {}; if (m.type === 'set_collapsed') setCollapsed(!!m.value); });
+$('collapse').onclick = () => setCollapsed(!document.body.classList.contains('collapsed'));
+connect();
+</script>
+</body>
+</html>

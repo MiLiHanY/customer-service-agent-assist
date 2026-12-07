@@ -1,0 +1,43 @@
+/* 样式取自 界面模拟\截图 里的六张图：浅灰底、白卡片、深蓝标题栏、蓝色主按钮，来电人用棕橙色、坐席用蓝色。 */
+:root {
+  --bg: #EEF1F5; --card: #FFFFFF; --line: #D5DAE1; --line-soft: #E3E7ED; --soft: #F6F8FB;
+  --ink: #1B2430; --ink-strong: #14213D; --muted: #4A5565; --faint: #7A8494;
+  --blue: #1E5BBF; --blue-ink: #174A96; --blue-line: #9DBCE8; --blue-bg: #EEF4FD;
+  --orange-ink: #8A4500; --orange-strong: #6B3600; --orange-bg: #FFF3E0; --orange-line: #F0C48A; --caller: #B25E00;
+  --red-ink: #8A1F11; --red-bg: #FDECEA; --red-line: #F2B8B0;
+  --navy: #14213D; --bar-calm: #7FA6DC; --bar-up: #E08A1E; --bar-high: #B5390E;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.55 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', system-ui, sans-serif; }
+a { color: #1F5FBF; text-decoration: none; } a:hover { color: var(--blue-ink); text-decoration: underline; }
+button, input, select { font: inherit; color: inherit; }
+h1, h2, h3, p { margin: 0; }
+
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.pad { padding: 16px 20px; }
+.muted { color: var(--muted); } .faint { color: var(--faint); } .small { font-size: 12px; } .strong { font-weight: 600; color: var(--ink-strong); }
+.row { display: flex; align-items: center; gap: 8px; } .between { justify-content: space-between; } .wrap { flex-wrap: wrap; }
+.stack { display: flex; flex-direction: column; gap: 10px; }
+
+.btn { min-height: 40px; padding: 0 16px; border-radius: 6px; border: 1px solid var(--blue); background: #fff; color: var(--blue-ink); font-weight: 600; cursor: pointer; }
+.btn:hover { background: var(--blue-bg); }
+.btn.primary { background: var(--blue); color: #fff; } .btn.primary:hover { background: #174FA8; }
+.btn.plain { border-color: #B8C0CB; color: var(--ink); font-weight: 400; background: #F3F5F8; }
+.btn.small { min-height: 30px; padding: 0 10px; font-size: 13px; }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn:focus-visible, input:focus-visible, select:focus-visible, .clickable:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+.pill { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--blue-line); color: var(--blue-ink); white-space: nowrap; }
+.chip { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 4px; white-space: nowrap; }
+.chip.red { background: var(--red-bg); color: var(--red-ink); } .chip.orange { background: var(--orange-bg); color: var(--orange-ink); }
+.chip.blue { background: var(--blue-bg); color: var(--blue-ink); } .chip.grey { background: #EDF0F4; color: var(--muted); font-weight: 400; }
+
+.note { padding: 8px 12px; border-radius: 8px; font-size: 13px; }
+.note.blue { background: var(--blue-bg); color: var(--blue-ink); }
+.note.orange { background: var(--orange-bg); color: var(--orange-strong); border: 1px solid var(--orange-line); }
+.note.red { background: var(--red-bg); color: var(--red-ink); border: 1px solid var(--red-line); }
+
+.role-agent { color: #1F5FBF; } .role-caller { color: var(--caller); } .role-unknown { color: var(--faint); }
+input[type=text], input[type=password], select { min-height: 38px; padding: 0 10px; background: #fff; border: 1px solid #B8C0CB; border-radius: 6px; }
+.hidden { display: none !important; }

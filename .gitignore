@@ -1,0 +1,15 @@
+# 密钥和运行数据：不要提交
+keys.toml
+data/
+
+# 运行时生成的
+__pycache__/
+*.pyc
+exam-result/
+selftest-result.txt
+
+# 停靠外壳的编译结果和下载的包
+外壳/out/
+外壳/packages/
+
+# 自己写的适配器如果带密钥或内部地址，也不要提交
